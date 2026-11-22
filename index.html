@@ -1,0 +1,1234 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>PINWHEEL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Azeret+Mono:wght@500;700&family=Tektur:wght@500;700&display=swap">
+<style>
+
+:root{
+  --bg:#121520;
+  --deck:#1a1e2b;
+  --well:#0c0f17;
+  --grid:#191f2e;
+  --edge:#2b3248;
+  --fg:#ebe6da;
+  --muted:#8c92a6;
+  --accent:#f0b24c;
+  --on-accent:#1c1406;
+  --danger:#e6626b;
+  --scrim:rgba(10,12,19,.86);
+  --p-i:#57c3d2; --p-o:#e2c153; --p-t:#a57ddc; --p-s:#69bd79;
+  --p-z:#dd626a; --p-j:#5b85e1; --p-l:#e5924a;
+  --plus:#bdb6a6; --center:#f0b24c;
+  --box:#8c92a6;
+  --ready:#cfefff;
+  --p-trash:#6b7080;
+  --font-display:"Tektur","Arial Narrow",system-ui,sans-serif;
+  --font-data:"Azeret Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --font-body:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --pad:clamp(36px,min(6.2vh,11.5vw),54px);
+  color-scheme:dark;
+}
+html{box-sizing:border-box;height:100%;background:var(--bg)}
+*,*::before,*::after{box-sizing:inherit}
+[hidden]{display:none!important}
+body{
+  height:100%;margin:0;background:var(--bg);color:var(--fg);
+  font-family:var(--font-body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  overflow:hidden;-webkit-user-select:none;user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.label{font-family:var(--font-display);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+
+.app{height:100%;max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding-block:10px}
+
+
+.hud{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:stretch}
+.readout{display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0}
+.score{display:flex;align-items:baseline;gap:8px}
+.score output{font-family:var(--font-data);font-weight:700;font-size:24px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.meta output{font-family:var(--font-data);font-weight:500;font-size:13px;font-variant-numeric:tabular-nums}
+.lives{display:flex;gap:4px}
+.life{width:12px;height:12px;fill:var(--edge)}
+.life.on{fill:var(--accent)}
+.sys{display:flex;flex-direction:column;gap:6px;justify-content:center}
+.sys button{background:transparent;border:1px solid var(--edge);border-radius:6px;padding:5px 10px;font-family:var(--font-display);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--fg)}
+.sys button:disabled{opacity:.4;cursor:default}
+
+
+.stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center}
+.board-col{display:flex;flex-direction:column;align-items:center;gap:9px}
+.well{position:relative;box-shadow:0 0 0 1px var(--edge),0 0 0 5px var(--deck);border-radius:2px}
+.well canvas{display:block}
+.toast{position:absolute;left:50%;top:14%;transform:translate(-50%,6px);pointer-events:none;
+  font-family:var(--font-display);font-weight:700;font-size:15px;letter-spacing:.06em;text-align:center;white-space:pre-line;
+  color:var(--accent);background:var(--scrim);border:1px solid var(--edge);border-radius:6px;padding:6px 12px;
+  opacity:0;transition:opacity .18s,transform .18s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--scrim);z-index:5}
+.card{max-width:300px;width:100%;max-height:100%;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:12px;text-align:left}
+.card h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:30px;line-height:1.05;letter-spacing:.01em;text-wrap:balance}
+.card h1 em{font-style:normal;color:var(--accent)}
+.card p{margin:0;color:var(--muted)}
+.card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats div{display:flex;flex-direction:column;gap:2px}
+.stats output{font-family:var(--font-data);font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.primary{background:var(--accent);color:var(--on-accent);border:0;border-radius:6px;padding:11px 20px;font-family:var(--font-display);font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.ghost{background:transparent;border:1px solid var(--edge);border-radius:6px;padding:10px 16px;font-family:var(--font-display);letter-spacing:.06em;text-transform:uppercase;font-size:12px}
+
+
+.holdbtn{flex:none;width:var(--pad);height:var(--pad);border-radius:10px;background:var(--deck);border:1px solid var(--edge);display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg)}
+.holdbtn.used{opacity:.4}
+.mid{display:flex;flex-direction:column;gap:8px}
+
+
+.card.bd{max-height:100%;overflow-y:auto;gap:12px;padding-block:16px}
+.bd section{display:flex;flex-direction:column;gap:6px}
+.bd h2{margin:0;font-family:var(--font-display);font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.bd dl{margin:0;display:flex;flex-direction:column;gap:3px}
+.bd dl div{display:flex;justify-content:space-between;gap:12px}
+.bd dt{color:var(--muted)}
+.bd dd{margin:0;font-family:var(--font-data);font-variant-numeric:tabular-nums}
+.bd dl .total dt,.bd dl .total dd{color:var(--fg);font-weight:700}
+.bd dl .sub{padding-left:12px}
+.bd .pcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+.bd .pcs div{display:flex;align-items:center;gap:6px;font-family:var(--font-data);font-variant-numeric:tabular-nums}
+.bd .ic{width:30px;display:flex;justify-content:center;flex:none}
+
+
+.deck{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dpad{display:grid;grid-template-columns:repeat(3,var(--pad));grid-template-rows:repeat(3,var(--pad));gap:4px}
+.pad,.spin{background:var(--deck);border:1px solid var(--edge);display:flex;align-items:center;justify-content:center}
+.pad{border-radius:10px}
+.pad svg{width:42%;height:42%;fill:var(--fg)}
+.pad.down-btn{grid-area:3/2}.pad.up{grid-area:1/2}.pad.left{grid-area:2/1}.pad.right{grid-area:2/3}
+.nub{grid-area:2/2;display:flex;align-items:center;justify-content:center}
+.nub svg{width:46%;height:46%;fill:var(--edge)}
+.rot{display:flex;align-items:flex-end;gap:14px}
+.spin{width:calc(var(--pad)*1.32);height:calc(var(--pad)*1.32);border-radius:50%;flex-direction:column;gap:2px}
+.spin svg{width:42%;height:42%;stroke:var(--fg);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.spin span{font-family:var(--font-display);font-size:9px;letter-spacing:.14em;color:var(--muted)}
+.spin.cw{margin-bottom:calc(var(--pad)*.55)}
+.pressed{background:var(--edge)}
+
+
+@media (max-height:640px){.score output{font-size:20px}.hud{gap:8px}.app{gap:8px;padding-block:6px}}
+
+.toggles{display:flex;flex-direction:column;gap:6px}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;background:transparent;border:1px solid var(--edge);border-radius:6px;padding:8px 10px;font-family:var(--font-display);font-size:12px;letter-spacing:.06em;text-transform:uppercase;text-align:left}
+.tog .sw{position:relative;flex:none;width:34px;height:18px;border-radius:9px;background:var(--edge);transition:background .15s}
+.tog .sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+.tog[aria-pressed="true"] .sw{background:var(--accent)}
+.tog[aria-pressed="true"] .sw::after{transform:translateX(16px);background:var(--on-accent)}
+@media (prefers-reduced-motion:reduce){.toast,.tog .sw,.tog .sw::after{transition:none}}
+</style>
+
+<div class="app">
+  <header class="hud">
+    <div class="readout">
+      <div class="score"><span class="label">Score</span><output id="score">0</output></div>
+      <div class="meta">
+        <span><span class="label">Lv</span> <output id="level">0</output></span>
+        <span><span class="label">Speed</span> <output id="speed">1.0×</output></span>
+        <span><span class="label">Next Lv</span> <output id="toNext">2,000</output></span>
+        <span><span class="label">Best</span> <output id="best">0</output></span>
+        <span class="lives" id="lives" role="img" aria-label="1 life left"></span>
+      </div>
+    </div>
+    <div class="sys">
+      <button id="pauseBtn" type="button">Pause</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="board-col">
+      <div class="well" id="well"><canvas id="board" aria-label="Playfield"></canvas></div>
+    </div>
+    <div class="toast" id="toast" aria-live="polite"></div>
+    <div class="overlay" id="overlay"></div>
+  </main>
+
+  <footer class="deck">
+    <div class="dpad">
+      <button class="pad up" type="button" data-act="up" aria-label="Move up"><svg viewBox="0 0 10 10"><path d="M5 1.5 9 7H1z"/></svg></button>
+      <button class="pad left" type="button" data-act="left" aria-label="Move left"><svg viewBox="0 0 10 10"><path d="M1.5 5 7 1v8z"/></svg></button>
+      <div class="nub" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M4 0h4v4h4v4H8v4H4V8H0V4h4z"/></svg></div>
+      <button class="pad right" type="button" data-act="right" aria-label="Move right"><svg viewBox="0 0 10 10"><path d="M8.5 5 3 1v8z"/></svg></button>
+      <button class="pad down-btn" type="button" data-act="down" aria-label="Move down"><svg viewBox="0 0 10 10"><path d="M5 8.5 9 3H1z"/></svg></button>
+    </div>
+    <div class="mid">
+      <button class="holdbtn" type="button" data-act="drop" aria-label="Quick drop">Drop</button>
+      <button class="holdbtn" type="button" data-act="hold" aria-label="Hold piece">Hold</button>
+    </div>
+    <div class="rot">
+      <button class="spin ccw" type="button" data-act="ccw" aria-label="Rotate counterclockwise">
+        <svg viewBox="0 0 24 24"><path d="M4 9a8.5 8.5 0 1 1 1.2 8.3"/><path d="M3.5 3.5V9H9"/></svg><span>CCW</span>
+      </button>
+      <button class="spin cw" type="button" data-act="cw" aria-label="Rotate clockwise">
+        <svg viewBox="0 0 24 24"><path d="M20 9a8.5 8.5 0 1 0-1.2 8.3"/><path d="M20.5 3.5V9H15"/></svg><span>CW</span>
+      </button>
+    </div>
+  </footer>
+</div>
+
+
+<script>
+(() => {
+    "use strict";
+    const CFG = {
+        cols: 22,
+        rows: 22,
+        bufferRows: 4,
+        bufferWidth: 4,
+        boxSize: 9,
+        baseCellsPerSec: 1.5,
+        speedStep: .2,
+        speedCapLevel: 10,
+        graceMs: 500,
+        lineLength: 9,
+        lives: 1,
+        startCenter: {
+            x: 10,
+            y: 10
+        },
+        shakeMs: 240,
+        repeatDelayMs: 180,
+        repeatEveryMs: 75,
+        blockPoints: 100,
+        trashPoints: 50,
+        oneLineMult: 1,
+        multStep: .05,
+        boxWipeMult: 1.5,
+        screenWipeMult: 1.5,
+        fullWipeMult: 3,
+        levelCosts: [ 2e3, 3e3, 5e3, 6e3, 8e3, 9e3, 11e3, 12e3, 14e3, 15e3 ]
+    };
+    const OPTS = {
+        verticalClears: false,
+        trashShifts: true,
+        silhouette: true,
+        quickDrop: true,
+        ccwRotation: false
+    };
+    try {
+        const saved = JSON.parse(localStorage.getItem("pinwheel-p4-opts") || "{}");
+        for (const k of Object.keys(OPTS)) if (typeof saved[k] === "boolean") OPTS[k] = saved[k];
+    } catch (_) {}
+    function saveOpts() {
+        try {
+            localStorage.setItem("pinwheel-p4-opts", JSON.stringify(OPTS));
+        } catch (_) {}
+    }
+    function makeHighScore(storage) {
+        const KEY = "pinwheel-high-score";
+        let best = 0;
+        try {
+            const n = Number(storage.getItem(KEY));
+            if (Number.isFinite(n) && n > 0) best = Math.floor(n);
+        } catch (_) {}
+        return {
+            get best() {
+                return best;
+            },
+            submit(score) {
+                if (!(score > best)) return false;
+                best = score;
+                try {
+                    storage.setItem(KEY, String(best));
+                } catch (_) {}
+                return true;
+            }
+        };
+    }
+    const HISTORY_FORMAT = 1;
+    function makeGameHistory(storage) {
+        const KEY = "pinwheel-game-history";
+        let games = [];
+        try {
+            const saved = JSON.parse(storage.getItem(KEY) || "[]");
+            if (Array.isArray(saved)) games = saved;
+        } catch (_) {}
+        return {
+            get games() {
+                return games.slice();
+            },
+            add(record) {
+                games.push(record);
+                try {
+                    storage.setItem(KEY, JSON.stringify(games));
+                } catch (_) {}
+            },
+            exportText(now = new Date) {
+                return JSON.stringify({
+                    game: "PINWHEEL",
+                    format: HISTORY_FORMAT,
+                    exportedAt: now.toISOString(),
+                    games: games
+                }, null, 2);
+            }
+        };
+    }
+    function gameRecord(S, opts, newHighScore, now = new Date) {
+        return {
+            endedAt: now.toISOString(),
+            build: "web-p4",
+            score: S.score,
+            level: S.level,
+            newHighScore: newHighScore,
+            timeMs: Math.round(S.time),
+            lines: S.lines,
+            linesH: S.linesH,
+            linesV: S.linesV,
+            clearSizes: {
+                ...S.clearSizes
+            },
+            clearedBlocks: S.clearedBlocks,
+            clearedTrash: S.clearedTrash,
+            wipes: {
+                ...S.wipes
+            },
+            piecesSpawned: {
+                ...S.spawned
+            },
+            livesLeft: S.lives,
+            overReason: S.overReason,
+            options: {
+                ...opts
+            },
+            optionsChangedDuringGame: !!S.optionsChanged
+        };
+    }
+    const NO_STORAGE = {
+        getItem: () => null,
+        setItem() {}
+    };
+    let HighScore, GameHistory;
+    try {
+        HighScore = makeHighScore(localStorage);
+        GameHistory = makeGameHistory(localStorage);
+    } catch (_) {
+        HighScore = makeHighScore(NO_STORAGE);
+        GameHistory = makeGameHistory(NO_STORAGE);
+    }
+    function exportGames() {
+        const blob = new Blob([ GameHistory.exportText() ], {
+            type: "application/json"
+        });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `pinwheel-games-${(new Date).toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1e3);
+    }
+    function lineMult(lines) {
+        return CFG.oneLineMult + CFG.multStep * (lines - 1);
+    }
+    function pointsFor(normal, trash, lines) {
+        return lines > 0 ? Math.round((normal * CFG.blockPoints + trash * CFG.trashPoints) * lineMult(lines)) : 0;
+    }
+    function levelThreshold(n) {
+        let total = 0;
+        for (let i = 0; i < n; i++) total += CFG.levelCosts[i];
+        return total;
+    }
+    function levelFor(score) {
+        let n = 0;
+        while (n < CFG.levelCosts.length && score >= levelThreshold(n + 1)) n++;
+        return n;
+    }
+    function pointsToNext(score, level) {
+        return level >= CFG.levelCosts.length ? null : Math.max(0, levelThreshold(level + 1) - score);
+    }
+    function speedMult(level) {
+        return 1 + CFG.speedStep * Math.min(level, CFG.speedCapLevel);
+    }
+    const BUF_LEFT = Math.floor((CFG.cols - CFG.bufferWidth) / 2);
+    const PLUS = [ [ 0, 0 ], [ 1, 0 ], [ -1, 0 ], [ 0, 1 ], [ 0, -1 ] ];
+    const SHAPES = {
+        I: [ [ 0, 0 ], [ 1, 0 ], [ 2, 0 ], [ 3, 0 ] ],
+        O: [ [ 0, 0 ], [ 1, 0 ], [ 0, 1 ], [ 1, 1 ] ],
+        T: [ [ 1, 0 ], [ 0, 1 ], [ 1, 1 ], [ 2, 1 ] ],
+        S: [ [ 1, 0 ], [ 2, 0 ], [ 0, 1 ], [ 1, 1 ] ],
+        Z: [ [ 0, 0 ], [ 1, 0 ], [ 1, 1 ], [ 2, 1 ] ],
+        J: [ [ 0, 0 ], [ 0, 1 ], [ 1, 1 ], [ 2, 1 ] ],
+        L: [ [ 2, 0 ], [ 0, 1 ], [ 1, 1 ], [ 2, 1 ] ]
+    };
+    const TYPES = Object.keys(SHAPES);
+    const SPAWN_X = {
+        I: [ 0, 1, 0, 2 ],
+        O: [ 1, 1, 1, 1 ],
+        T: [ 0, 1, 1, 1 ],
+        S: [ 0, 1, 1, 1 ],
+        Z: [ 0, 1, 1, 1 ],
+        J: [ 1, 1, 0, 1 ],
+        L: [ 0, 1, 1, 1 ]
+    };
+    const key = (x, y) => x + "," + y;
+    const parse = k => k.split(",").map(Number);
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+    const inGrid = (x, y) => x >= 0 && x < CFG.cols && y >= 0 && y < CFG.rows;
+    function rotateCells(cells, times) {
+        let c = cells.map(([x, y]) => [ x, y ]);
+        for (let i = 0; i < times; i++) c = c.map(([x, y]) => [ -y, x ]);
+        const minX = Math.min(...c.map(p => p[0])), minY = Math.min(...c.map(p => p[1]));
+        return c.map(([x, y]) => [ x - minX, y - minY ]);
+    }
+    function fillBag() {
+        const bag = [];
+        for (const type of TYPES) for (let rot = 0; rot < 4; rot++) bag.push({
+            type: type,
+            rot: rot
+        });
+        for (let i = bag.length - 1; i > 0; i--) {
+            const j = randInt(0, i);
+            [bag[i], bag[j]] = [ bag[j], bag[i] ];
+        }
+        return bag;
+    }
+    function rollPiece() {
+        if (!S.bag.length) S.bag = fillBag();
+        const {type: type, rot: rot} = S.bag.pop();
+        const cells = rotateCells(SHAPES[type], rot);
+        return {
+            type: type,
+            rot: rot,
+            cells: cells,
+            x: BUF_LEFT + SPAWN_X[type][rot]
+        };
+    }
+    let S;
+    function newGame() {
+        const cluster = new Map;
+        for (const [dx, dy] of PLUS) cluster.set(key(dx, dy), {
+            kind: dx === 0 && dy === 0 ? "center" : "plus"
+        });
+        S = {
+            phase: "play",
+            cx: CFG.startCenter.x,
+            cy: CFG.startCenter.y,
+            cluster: cluster,
+            piece: null,
+            next: null,
+            bag: fillBag(),
+            score: 0,
+            level: 0,
+            lives: CFG.lives,
+            lines: 0,
+            overReason: "",
+            newBest: false,
+            optionsChanged: false,
+            hold: null,
+            holdUsed: false,
+            spawned: {},
+            clearedBlocks: 0,
+            clearedTrash: 0,
+            linesH: 0,
+            linesV: 0,
+            clearSizes: {},
+            endPhase: null,
+            wipes: {
+                BOX: 0,
+                SCREEN: 0,
+                FULL: 0
+            },
+            time: 0
+        };
+        S.next = rollPiece();
+    }
+    function worldSet() {
+        const s = new Set;
+        for (const k of S.cluster.keys()) {
+            const [dx, dy] = parse(k);
+            s.add(key(S.cx + dx, S.cy + dy));
+        }
+        return s;
+    }
+    const pieceOverlaps = (p, w) => p.cells.some(([x, y]) => w.has(key(p.x + x, p.y + y)));
+    const pieceResting = (p, w) => p.cells.some(([x, y]) => w.has(key(p.x + x, p.y + y + 1)));
+    function spawn() {
+        const p = S.next;
+        S.next = rollPiece();
+        p.y = -CFG.bufferRows;
+        p.fallAcc = 0;
+        p.graceStart = null;
+        S.piece = p;
+        S.spawned[p.type] = (S.spawned[p.type] || 0) + 1;
+        pushPieceUp();
+        updateHud();
+    }
+    function hold() {
+        const p = S.piece;
+        if (!p || S.holdUsed) return;
+        const held = S.hold;
+        S.hold = {
+            type: p.type,
+            cells: p.cells,
+            rot: p.rot
+        };
+        S.holdUsed = true;
+        if (!held) {
+            S.piece = null;
+            spawn();
+            return;
+        }
+        S.piece = {
+            type: held.type,
+            cells: held.cells,
+            rot: held.rot,
+            y: -CFG.bufferRows,
+            fallAcc: 0,
+            graceStart: null,
+            x: BUF_LEFT + SPAWN_X[held.type][held.rot]
+        };
+        pushPieceUp();
+        updateHud();
+    }
+    function pushPieceUp() {
+        const p = S.piece;
+        if (!p) return;
+        const w = worldSet();
+        if (!pieceOverlaps(p, w)) return;
+        while (pieceOverlaps(p, w)) p.y -= 1;
+        p.graceStart = S.time;
+        p.fallAcc = 0;
+        if (p.cells.some(([, y]) => p.y + y < -CFG.bufferRows)) gameOver("A piece was pushed off the top of the screen.");
+    }
+    const BOX_HALF = Math.floor(CFG.boxSize / 2);
+    const inBox = (dx, dy) => Math.abs(dx) <= BOX_HALF && Math.abs(dy) <= BOX_HALF;
+    function clusterFits(cx, cy, cluster) {
+        if (cx - BOX_HALF < 0 || cy - BOX_HALF < 0 || cx + BOX_HALF >= CFG.cols || cy + BOX_HALF >= CFG.rows) return false;
+        for (const k of cluster.keys()) {
+            const [dx, dy] = parse(k);
+            if (!inGrid(cx + dx, cy + dy)) return false;
+        }
+        return true;
+    }
+    function tryMove(dx, dy) {
+        const p = S.piece;
+        if (p) {
+            const moved = new Set;
+            for (const k of S.cluster.keys()) {
+                const [ox, oy] = parse(k);
+                moved.add(key(S.cx + dx + ox, S.cy + dy + oy));
+            }
+            if (pieceOverlaps(p, moved)) {
+                if (dx !== 0) {
+                    shake(dx, dy);
+                    return;
+                }
+                attach();
+                return;
+            }
+        }
+        if (!clusterFits(S.cx + dx, S.cy + dy, S.cluster)) {
+            shake(dx, dy);
+            return;
+        }
+        S.cx += dx;
+        S.cy += dy;
+    }
+    function rotate(dir) {
+        const next = new Map;
+        for (const [k, v] of S.cluster) {
+            const [x, y] = parse(k);
+            next.set(dir > 0 ? key(-y, x) : key(y, -x), v);
+        }
+        if (!clusterFits(S.cx, S.cy, next)) {
+            shake(0, 0);
+            return;
+        }
+        S.cluster = next;
+        checkLines();
+        pushPieceUp();
+    }
+    function gameOver(reason) {
+        S.overReason = reason;
+        S.newBest = HighScore.submit(S.score);
+        GameHistory.add(gameRecord(S, OPTS, S.newBest));
+        setPhase("over");
+    }
+    function update(dt) {
+        S.time += dt;
+        if (!S.piece) {
+            spawn();
+            if (S.phase !== "play") return;
+        }
+        const p = S.piece;
+        const w = worldSet();
+        if (pieceResting(p, w)) {
+            if (p.graceStart === null) p.graceStart = S.time;
+            p.fallAcc = 0;
+            if (S.time - p.graceStart >= CFG.graceMs) attach();
+            return;
+        }
+        p.graceStart = null;
+        p.fallAcc += dt;
+        const interval = 1e3 / (CFG.baseCellsPerSec * speedMult(S.level));
+        while (p.fallAcc >= interval) {
+            p.fallAcc -= interval;
+            const bottom = Math.max(...p.cells.map(c => p.y + c[1]));
+            if (bottom >= CFG.rows - 1) {
+                miss();
+                return;
+            }
+            p.y += 1;
+            if (pieceResting(p, w)) {
+                p.fallAcc = 0;
+                break;
+            }
+        }
+    }
+    function attach() {
+        const p = S.piece;
+        if (p.cells.some(([, y]) => p.y + y < 0)) {
+            gameOver("A piece landed before it was fully on the grid.");
+            return;
+        }
+        const cells = p.cells.map(([x, y]) => [ p.x + x, p.y + y ]);
+        S.holdUsed = false;
+        for (const [x, y] of cells) {
+            const dx = x - S.cx, dy = y - S.cy;
+            S.cluster.set(key(dx, dy), {
+                kind: inBox(dx, dy) ? p.type : "trash"
+            });
+        }
+        S.piece = null;
+        addFx(cells, "#ffffff", 160, .35);
+        checkLines();
+        updateHud();
+    }
+    function hasRun(values) {
+        const v = [ ...values ].sort((a, b) => a - b);
+        let run = 1;
+        for (let i = 1; i < v.length; i++) {
+            run = v[i] === v[i - 1] + 1 ? run + 1 : 1;
+            if (run >= CFG.lineLength) return true;
+        }
+        return v.length > 0 && CFG.lineLength <= 1;
+    }
+    function recordClear(h, v) {
+        S.linesH += h;
+        S.linesV += v;
+        const n = h + v;
+        S.clearSizes[n] = (S.clearSizes[n] || 0) + 1;
+    }
+    function checkLines() {
+        const rows = new Map, cols = new Map;
+        for (const [k, v] of S.cluster) {
+            const [dx, dy] = parse(k);
+            if (v.kind === "trash" || !inBox(dx, dy)) continue;
+            if (!rows.has(dy)) rows.set(dy, []);
+            if (!cols.has(dx)) cols.set(dx, []);
+            rows.get(dy).push(dx);
+            cols.get(dx).push(dy);
+        }
+        const R = [], C = [];
+        for (const [dy, xs] of rows) if (hasRun(xs)) R.push(dy);
+        if (OPTS.verticalClears) for (const [dx, ys] of cols) if (hasRun(ys)) C.push(dx);
+        const n = R.length + C.length;
+        if (!n) return;
+        recordClear(R.length, C.length);
+        const shiftBy = (v, lines) => {
+            if (v === 0) return 0;
+            const s = Math.sign(v);
+            return lines.filter(l => l !== 0 && Math.sign(l) === s && Math.abs(l) < Math.abs(v)).length * s;
+        };
+        const Rset = new Set(R), Cset = new Set(C);
+        const midRow = Rset.has(0), midCol = Cset.has(0);
+        const removed = [], destroyed = [], trashMovers = [];
+        let normal = 0, trash = 0;
+        const next = new Map;
+        for (const [k, v] of S.cluster) {
+            const [dx, dy] = parse(k);
+            if (dx === 0 && dy === 0) {
+                next.set(key(0, 0), v);
+                continue;
+            }
+            if (Rset.has(dy) || Cset.has(dx)) {
+                removed.push([ S.cx + dx, S.cy + dy ]);
+                if (v.kind === "trash") trash++; else normal++;
+                continue;
+            }
+            let nx = dx - shiftBy(dx, C), ny = dy - shiftBy(dy, R);
+            if (midRow && dy < 0) ny += 1;
+            if (midCol && dx < 0) nx += 1;
+            if (v.kind === "trash") {
+                if (!OPTS.trashShifts || nx === dx && ny === dy) {
+                    next.set(k, v);
+                    continue;
+                }
+                if (inBox(nx, ny)) {
+                    removed.push([ S.cx + dx, S.cy + dy ]);
+                    trash++;
+                    continue;
+                }
+                trashMovers.push({
+                    dx: dx,
+                    dy: dy,
+                    nx: nx,
+                    ny: ny,
+                    v: v
+                });
+                continue;
+            }
+            const nk = key(nx, ny);
+            if (nx === 0 && ny === 0 || next.has(nk)) {
+                destroyed.push([ S.cx + dx, S.cy + dy ]);
+                continue;
+            }
+            next.set(nk, v);
+        }
+        trashMovers.sort((a, b) => Math.abs(a.dx) + Math.abs(a.dy) - (Math.abs(b.dx) + Math.abs(b.dy)));
+        for (const m of trashMovers) {
+            const nk = key(m.nx, m.ny);
+            if (next.has(nk)) next.set(key(m.dx, m.dy), m.v); else next.set(nk, m.v);
+        }
+        S.clearedBlocks += normal;
+        S.clearedTrash += trash;
+        S.cluster = next;
+        addFx([ ...removed, ...destroyed ], "#ffffff", 380, .9);
+        let boxLeft = false, trashLeft = false;
+        for (const [k, v] of S.cluster) {
+            const [dx, dy] = parse(k);
+            if (dx === 0 && dy === 0) continue;
+            if (v.kind === "trash") trashLeft = true; else boxLeft = true;
+        }
+        const wipe = !boxLeft && !trashLeft ? {
+            key: "FULL",
+            mult: CFG.fullWipeMult
+        } : !boxLeft ? {
+            key: "BOX",
+            mult: CFG.boxWipeMult
+        } : !trashLeft ? {
+            key: "SCREEN",
+            mult: CFG.screenWipeMult
+        } : null;
+        if (wipe) S.wipes[wipe.key]++;
+        const mult = lineMult(n), base = pointsFor(normal, trash, n);
+        const pts = wipe ? Math.round(base * wipe.mult) : base;
+        const prevLevel = S.level;
+        S.lines += n;
+        S.score += pts;
+        S.level = levelFor(S.score);
+        let msg = `+${pts.toLocaleString("en-US")}  ·  ${n} line${n > 1 ? "s" : ""}\n${normal} blocks${trash ? ` + ${trash} trash` : ""}  ·  ×${mult.toFixed(2)}`;
+        if (wipe) msg += `\n${wipe.key} WIPE  ×${wipe.mult.toFixed(1)}`;
+        if (S.level > prevLevel) msg += `\nLevel ${S.level}  ·  ${speedMult(S.level).toFixed(1)}×`;
+        toast(msg);
+        updateHud();
+    }
+    function readyColumns() {
+        const cols = new Map;
+        for (const [k, v] of S.cluster) {
+            const [dx, dy] = parse(k);
+            if (v.kind === "trash" || !inBox(dx, dy)) continue;
+            if (!cols.has(dx)) cols.set(dx, []);
+            cols.get(dx).push(dy);
+        }
+        const ready = new Set;
+        for (const [dx, ys] of cols) if (hasRun(ys)) ready.add(dx);
+        return ready;
+    }
+    function landingSpot() {
+        const p = S.piece;
+        if (!p) return null;
+        const w = worldSet(), q = {
+            cells: p.cells,
+            x: p.x,
+            y: p.y
+        };
+        for (;;) {
+            if (pieceResting(q, w)) return {
+                y: q.y,
+                danger: p.cells.some(([, cy]) => q.y + cy < 0) ? "ceiling" : null
+            };
+            if (Math.max(...p.cells.map(c => q.y + c[1])) >= CFG.rows - 1) return {
+                y: q.y,
+                danger: "ground"
+            };
+            q.y++;
+        }
+    }
+    function quickDrop() {
+        if (!OPTS.quickDrop) return;
+        const p = S.piece, spot = landingSpot();
+        if (!p || !spot) return;
+        if (spot.danger === "ground") {
+            shake(0, 1);
+            return;
+        }
+        p.y = spot.y;
+        attach();
+    }
+    function miss() {
+        const p = S.piece;
+        addFx(p.cells.map(([x, y]) => [ p.x + x, p.y + y ]), C.danger, 420, .9);
+        missAt = performance.now();
+        S.piece = null;
+        S.holdUsed = false;
+        S.lives -= 1;
+        updateHud();
+        if (S.lives <= 0) {
+            S.lives = 0;
+            gameOver("A piece reached the bottom.");
+        }
+    }
+    const board = document.getElementById("board");
+    const ctx = board.getContext("2d");
+    const stage = document.getElementById("stage");
+    const well = document.getElementById("well");
+    const css = getComputedStyle(document.documentElement);
+    const C = {};
+    const FONT_DISPLAY = css.getPropertyValue("--font-display").trim();
+    [ "well", "grid", "edge", "deck", "fg", "muted", "danger", "plus", "center", "box", "ready", "p-trash", "p-i", "p-o", "p-t", "p-s", "p-z", "p-j", "p-l" ].forEach(n => {
+        C[n] = css.getPropertyValue("--" + n).trim();
+    });
+    const colorOf = kind => kind === "center" ? C.center : kind === "plus" ? C.plus : C["p-" + kind.toLowerCase()];
+    let cell = 16, W = 0, H = 0, dpr = 1, missAt = -1e9;
+    let shakeAt = -1e9, shakeVec = [ 1, 0 ];
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    function shake(dx, dy) {
+        shakeAt = performance.now();
+        shakeVec = dx || dy ? [ dx, dy ] : [ 1, 0 ];
+    }
+    const fx = [];
+    function addFx(cells, color, dur, peak) {
+        fx.push({
+            cells: cells,
+            color: color,
+            t0: performance.now(),
+            dur: dur,
+            peak: peak
+        });
+    }
+    function layout() {
+        const r = stage.getBoundingClientRect();
+        cell = Math.max(6, Math.floor(Math.min((r.width - 12) / CFG.cols, (r.height - 12) / (CFG.rows + CFG.bufferRows))));
+        W = cell * CFG.cols;
+        H = cell * CFG.rows;
+        const TH = H + cell * CFG.bufferRows;
+        dpr = Math.min(window.devicePixelRatio || 1, 3);
+        board.width = Math.round(W * dpr);
+        board.height = Math.round(TH * dpr);
+        board.style.width = W + "px";
+        board.style.height = TH + "px";
+        well.style.width = W + "px";
+        well.style.height = TH + "px";
+    }
+    function rr(c, x, y, w, h, r) {
+        r = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+    }
+    function paint(c, px, py, s, color, o = {}) {
+        const g = Math.max(1, s * .07), x = px + g, y = py + g, w = s - 2 * g, r = Math.max(1.5, s * .16);
+        c.globalAlpha = o.alpha ?? 1;
+        c.fillStyle = color;
+        rr(c, x, y, w, w, r);
+        c.fill();
+        c.fillStyle = "rgba(255,255,255,.26)";
+        rr(c, x + w * .14, y + w * .1, w * .72, Math.max(1, w * .13), w * .06);
+        c.fill();
+        c.fillStyle = "rgba(0,0,0,.24)";
+        rr(c, x + w * .08, y + w * .78, w * .84, Math.max(1, w * .12), w * .06);
+        c.fill();
+        if (o.center) {
+            c.strokeStyle = "rgba(28,20,6,.75)";
+            c.lineWidth = Math.max(1.5, s * .09);
+            c.beginPath();
+            c.arc(x + w / 2, y + w / 2, w * .2, 0, Math.PI * 2);
+            c.stroke();
+        }
+        if (o.glow) {
+            c.globalAlpha = o.glow * .5;
+            c.fillStyle = "#ffffff";
+            rr(c, x, y, w, w, r);
+            c.fill();
+        }
+        if (o.tint) {
+            c.globalAlpha = o.tint;
+            c.fillStyle = C.danger;
+            rr(c, x, y, w, w, r);
+            c.fill();
+        }
+        c.globalAlpha = 1;
+    }
+    function ghost(c, px, py, s, color) {
+        const g = Math.max(1, s * .07), w = s - 2 * g, r = Math.max(1.5, s * .16);
+        c.globalAlpha = .18;
+        c.fillStyle = color;
+        rr(c, px + g, py + g, w, w, r);
+        c.fill();
+        c.globalAlpha = .55;
+        c.strokeStyle = color;
+        c.lineWidth = 1;
+        rr(c, px + g + .5, py + g + .5, w - 1, w - 1, r);
+        c.stroke();
+        c.globalAlpha = 1;
+    }
+    function drawBuffer() {
+        const s = cell, B = CFG.bufferRows * s, bx = BUF_LEFT * s, bw = CFG.bufferWidth * s;
+        ctx.fillStyle = C.deck;
+        ctx.fillRect(0, -B, W, B);
+        ctx.fillStyle = C.well;
+        ctx.fillRect(bx, -B, bw, B);
+        ctx.strokeStyle = C.grid;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = BUF_LEFT + 1; x < BUF_LEFT + CFG.bufferWidth; x++) {
+            ctx.moveTo(x * s + .5, -B);
+            ctx.lineTo(x * s + .5, 0);
+        }
+        for (let y = 1; y < CFG.bufferRows; y++) {
+            ctx.moveTo(bx, -B + y * s + .5);
+            ctx.lineTo(bx + bw, -B + y * s + .5);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = C.edge;
+        ctx.strokeRect(bx + .5, -B + .5, bw - 1, B);
+        const mx = BUF_LEFT + CFG.bufferWidth, mw = CFG.cols - mx;
+        ctx.fillStyle = C.muted;
+        ctx.font = `500 ${Math.max(8, Math.round(s * .75))}px ${FONT_DISPLAY}`;
+        ctx.textBaseline = "bottom";
+        ctx.textAlign = "center";
+        ctx.fillText("HOLD", (mx + mw / 2) * s, -2);
+        ctx.textAlign = "left";
+        if (S.hold) {
+            const hc = S.hold.cells, cs = Math.min(s * .6, (mw * s - 4) / 4);
+            const hw = Math.max(...hc.map(c => c[0])) + 1, hh = Math.max(...hc.map(c => c[1])) + 1;
+            const px = (mx + mw / 2) * s - hw * cs / 2, py = -B + (B - s * .95 - hh * cs) / 2;
+            for (const [x, y] of hc) paint(ctx, px + x * cs, py + y * cs, cs, colorOf(S.hold.type), {
+                alpha: S.holdUsed ? .4 : 1
+            });
+        }
+        if (!S.next || S.phase === "over" || S.phase === "won" || S.phase === "breakdown") return;
+        const n = S.next;
+        for (const [cx, cy] of n.cells) ghost(ctx, (n.x + cx) * s, (cy - CFG.bufferRows) * s, s, colorOf(n.type));
+    }
+    function draw(now) {
+        const s = cell;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, CFG.bufferRows * s * dpr);
+        ctx.globalAlpha = 1;
+        drawBuffer();
+        ctx.fillStyle = C.well;
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = C.grid;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 1; x < CFG.cols; x++) {
+            ctx.moveTo(x * s + .5, 0);
+            ctx.lineTo(x * s + .5, H);
+        }
+        for (let y = 1; y < CFG.rows; y++) {
+            ctx.moveTo(0, y * s + .5);
+            ctx.lineTo(W, y * s + .5);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = C.edge;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, .75);
+        ctx.lineTo(W, .75);
+        ctx.stroke();
+        let ox = 0, oy = 0, tint = 0;
+        const st = (now - shakeAt) / CFG.shakeMs;
+        if (st >= 0 && st < 1) {
+            if (reduceMotion.matches) tint = (1 - st) * .55; else {
+                const a = Math.sin(st * Math.PI * 6) * (1 - st) * s * .4;
+                ox = shakeVec[0] * a;
+                oy = shakeVec[1] * a;
+            }
+        }
+        {
+            const bx = (S.cx - BOX_HALF) * s + ox, by = (S.cy - BOX_HALF) * s + oy, bw = CFG.boxSize * s;
+            ctx.globalAlpha = .07;
+            ctx.fillStyle = C.box;
+            ctx.fillRect(bx, by, bw, bw);
+            ctx.globalAlpha = .85;
+            ctx.strokeStyle = C.box;
+            ctx.lineWidth = Math.max(1.5, s * .1);
+            ctx.strokeRect(bx + .75, by + .75, bw - 1.5, bw - 1.5);
+            ctx.globalAlpha = 1;
+        }
+        const ready = readyColumns();
+        if (ready.size) {
+            ctx.globalAlpha = .6;
+            ctx.fillStyle = C.ready;
+            for (const dx of ready) ctx.fillRect((S.cx + dx) * s + ox, (S.cy - BOX_HALF) * s + oy, s, CFG.boxSize * s);
+            ctx.globalAlpha = 1;
+        }
+        for (const [k, v] of S.cluster) {
+            const [dx, dy] = parse(k), x = S.cx + dx, y = S.cy + dy;
+            paint(ctx, x * s + ox, y * s + oy, s, colorOf(v.kind), {
+                center: v.kind === "center",
+                tint: tint
+            });
+        }
+        const p = S.piece;
+        if (p) {
+            const spot = OPTS.silhouette && S.phase !== "over" ? landingSpot() : null;
+            const outline = alpha => {
+                const bad = !!spot.danger, g = Math.max(1, s * .07), w = s - 2 * g, r = Math.max(1.5, s * .16);
+                ctx.strokeStyle = bad ? C.danger : C.fg;
+                ctx.lineWidth = bad ? Math.max(1.5, s * .12) : 1.25;
+                for (const [cx, cy] of p.cells) {
+                    const x = p.x + cx, y = spot.y + cy;
+                    if (y < -CFG.bufferRows) continue;
+                    if (bad) {
+                        ctx.globalAlpha = alpha * .18;
+                        ctx.fillStyle = C.danger;
+                        rr(ctx, x * s + g, y * s + g, w, w, r);
+                        ctx.fill();
+                    }
+                    ctx.globalAlpha = alpha * (bad ? .95 : .5);
+                    rr(ctx, x * s + g + .5, y * s + g + .5, w - 1, w - 1, r);
+                    ctx.stroke();
+                }
+                ctx.globalAlpha = 1;
+            };
+            if (spot && spot.y !== p.y) outline(1);
+            const glow = p.graceStart !== null ? clamp((S.time - p.graceStart) / CFG.graceMs, 0, 1) : 0;
+            for (const [cx, cy] of p.cells) {
+                const x = p.x + cx, y = p.y + cy;
+                if (x >= 0 && x < CFG.cols && y >= -CFG.bufferRows && y < CFG.rows) paint(ctx, x * s, y * s, s, colorOf(p.type), {
+                    glow: glow
+                });
+            }
+            if (spot && spot.y === p.y && spot.danger) outline(1);
+        }
+        for (let i = fx.length - 1; i >= 0; i--) {
+            const f = fx[i], a = 1 - (now - f.t0) / f.dur;
+            if (a <= 0) {
+                fx.splice(i, 1);
+                continue;
+            }
+            ctx.globalAlpha = a * f.peak;
+            ctx.fillStyle = f.color;
+            for (const [x, y] of f.cells) if (inGrid(x, y)) {
+                rr(ctx, x * s + 1, y * s + 1, s - 2, s - 2, s * .16);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+        const m = (now - missAt) / 450;
+        if (m >= 0 && m < 1) {
+            ctx.globalAlpha = (1 - m) * .6;
+            ctx.fillStyle = C.danger;
+            ctx.fillRect(0, H - Math.max(3, s * .3), W, Math.max(3, s * .3));
+            ctx.globalAlpha = 1;
+        }
+    }
+    const $ = id => document.getElementById(id);
+    const scoreEl = $("score"), levelEl = $("level"), speedEl = $("speed"), livesEl = $("lives"), toNextEl = $("toNext"), bestEl = $("best");
+    const overlay = $("overlay"), toastEl = $("toast"), pauseBtn = $("pauseBtn");
+    const holdBtn = document.querySelector('[data-act="hold"]');
+    const dropBtn = document.querySelector('[data-act="drop"]');
+    const ccwBtn = document.querySelector('[data-act="ccw"]');
+    function updateHud() {
+        scoreEl.textContent = S.score.toLocaleString("en-US");
+        levelEl.textContent = S.level;
+        speedEl.textContent = speedMult(S.level).toFixed(1) + "×";
+        const toNext = pointsToNext(S.score, S.level);
+        toNextEl.textContent = toNext === null ? "MAX" : toNext.toLocaleString("en-US");
+        bestEl.textContent = HighScore.best.toLocaleString("en-US");
+        livesEl.innerHTML = Array.from({
+            length: CFG.lives
+        }, (_, i) => `<svg class="life${i < S.lives ? " on" : ""}" viewBox="0 0 12 12"><path d="M4 0h4v4h4v4H8v4H4V8H0V4h4z"/></svg>`).join("");
+        livesEl.setAttribute("aria-label", `${S.lives} ${S.lives === 1 ? "life" : "lives"} left`);
+        livesEl.hidden = CFG.lives <= 1;
+        holdBtn.classList.toggle("used", S.holdUsed || !S.piece);
+        dropBtn.hidden = !OPTS.quickDrop;
+        ccwBtn.hidden = !OPTS.ccwRotation;
+        pauseBtn.disabled = S.phase !== "play";
+    }
+    let toastTimer;
+    function toast(text) {
+        toastEl.textContent = text;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1300);
+    }
+    function togglesHtml() {
+        const t = (opt, label) => `<button class="tog" type="button" data-cmd="toggle" data-opt="${opt}" aria-pressed="${OPTS[opt]}"><span>${label}</span><span class="sw" aria-hidden="true"></span></button>`;
+        return `<span class="label">Test toggles</span><div class="toggles">${t("verticalClears", "Vertical clears")}${t("trashShifts", "Trash shifts")}${t("silhouette", "Landing silhouette")}${t("quickDrop", "Quick drop")}${t("ccwRotation", "CCW rotation")}</div>`;
+    }
+    const PIECE_NAMES = {
+        I: "I",
+        O: "O",
+        T: "T",
+        S: "S",
+        Z: "Z",
+        J: "J",
+        L: "L"
+    };
+    function pieceIcon(t) {
+        const c = SHAPES[t], w = Math.max(...c.map(p => p[0])) + 1, h = Math.max(...c.map(p => p[1])) + 1;
+        return `<svg viewBox="0 0 ${w * 10} ${h * 10}" width="${w * 7}" height="${h * 7}" role="img" aria-label="${PIECE_NAMES[t]} piece">` + c.map(([x, y]) => `<rect x="${x * 10 + .8}" y="${y * 10 + .8}" width="8.4" height="8.4" rx="2" style="fill:var(--p-${t.toLowerCase()})"/>`).join("") + "</svg>";
+    }
+    function breakdownHtml() {
+        const types = TYPES;
+        const spawnedTotal = types.reduce((a, t) => a + (S.spawned[t] || 0), 0);
+        const maxN = Math.max(4, ...Object.keys(S.clearSizes).map(Number));
+        const sizeName = n => [ "", "Singles", "Doubles", "Triples", "Quads" ][n] || `${n}-line clears`;
+        let sizes = "";
+        for (let n = 1; n <= maxN; n++) sizes += `<div><dt>${sizeName(n)}</dt><dd>${S.clearSizes[n] || 0}</dd></div>`;
+        return `\n      <div class="card bd">\n        <span class="label">Score breakdown</span>\n        <h1>${S.score.toLocaleString("en-US")}</h1>\n        <section><h2>Blocks cleared</h2><dl>\n          <div class="total"><dt>Total</dt><dd>${S.clearedBlocks + S.clearedTrash}</dd></div>\n          <div class="sub"><dt>Blocks</dt><dd>${S.clearedBlocks}</dd></div>\n          <div class="sub"><dt>Trash</dt><dd>${S.clearedTrash}</dd></div>\n        </dl></section>\n        <section><h2>Pieces spawned</h2>\n          <div class="pcs">${types.map(t => `<div><span class="ic">${pieceIcon(t)}</span>: ${S.spawned[t] || 0}</div>`).join("")}</div>\n          <dl><div class="total"><dt>Total</dt><dd>${spawnedTotal}</dd></div></dl>\n        </section>\n        <section><h2>Lines cleared</h2><dl>\n          <div class="total"><dt>Total cleared</dt><dd>${S.lines}</dd></div>\n          <div class="sub"><dt>Horizontals</dt><dd>${S.linesH}</dd></div>\n          <div class="sub"><dt>Verticals</dt><dd>${S.linesV}</dd></div>\n          ${sizes}\n        </dl></section>\n        <section><h2>Wipe bonuses</h2><dl>\n          <div><dt>Box wipes (×${CFG.boxWipeMult.toFixed(1)})</dt><dd>${S.wipes.BOX}</dd></div>\n          <div><dt>Screen wipes (×${CFG.screenWipeMult.toFixed(1)})</dt><dd>${S.wipes.SCREEN}</dd></div>\n          <div><dt>Full wipes (×${CFG.fullWipeMult.toFixed(1)})</dt><dd>${S.wipes.FULL}</dd></div>\n        </dl></section>\n        <div class="btns"><button class="primary" type="button" data-cmd="back">Back</button>\n        <button class="ghost" type="button" data-cmd="start">Play again</button></div>\n      </div>`;
+    }
+    function setPhase(phase) {
+        S.phase = phase;
+        if (phase === "play") {
+            overlay.hidden = true;
+            overlay.innerHTML = "";
+        } else {
+            overlay.hidden = false;
+            if (phase === "title") overlay.innerHTML = `\n      <div class="card">\n        <span class="label">Prototype p4 · Narrow buffer</span>\n        <h1>PIN<em>WHEEL</em></h1>\n        <ul>\n          <li>Move and rotate the + to catch falling pieces.</li>\n          ${OPTS.verticalClears ? "<li>Fill a row or column of the 9&nbsp;×&nbsp;9 box to clear it.</li>" : `<li>Only rows clear: fill a row of the 9&nbsp;×&nbsp;9 box.</li>\n          <li>Build columns tall, then rotate to turn them into rows. A glowing column is ready to clear.</li>`}\n          <li>Blocks that land outside the box turn to grey trash.</li>\n          <li>Don't let a piece reach the bottom.</li>\n        </ul>\n        <div class="btns"><button class="primary" type="button" data-cmd="start">Start</button>\n        <button class="ghost" type="button" data-cmd="export">Export games</button></div>\n        ${togglesHtml()}\n      </div>`;
+            if (phase === "paused") overlay.innerHTML = `\n      <div class="card">\n        <h1>Paused</h1>\n        <div class="btns"><button class="primary" type="button" data-cmd="resume">Resume</button>\n        <button class="ghost" type="button" data-cmd="start">Restart</button></div>\n        ${togglesHtml()}\n      </div>`;
+            if (phase === "over") overlay.innerHTML = `\n      <div class="card">\n        <h1>Game over</h1>\n        <p>${S.overReason}</p>\n        <div class="stats">\n          <div><span class="label">Score</span><output>${S.score.toLocaleString("en-US")}</output></div>\n          <div><span class="label">Level</span><output>${S.level}</output></div>\n          <div><span class="label">Lines</span><output>${S.lines}</output></div>\n        </div>\n        <p>${S.newBest ? "New high score!" : `High score: ${HighScore.best.toLocaleString("en-US")}`}</p>\n        <div class="btns"><button class="primary" type="button" data-cmd="start">Play again</button>\n        <button class="ghost" type="button" data-cmd="breakdown">Breakdown</button>\n        <button class="ghost" type="button" data-cmd="export">Export games</button></div>\n      </div>`;
+            if (phase === "breakdown") overlay.innerHTML = breakdownHtml();
+        }
+        updateHud();
+    }
+    overlay.addEventListener("click", e => {
+        const b = e.target.closest("[data-cmd]");
+        if (!b) return;
+        const cmd = b.dataset.cmd;
+        if (cmd === "start") {
+            newGame();
+            fx.length = 0;
+            setPhase("play");
+        }
+        if (cmd === "resume") setPhase("play");
+        if (cmd === "toggle") {
+            const o = b.dataset.opt;
+            OPTS[o] = !OPTS[o];
+            saveOpts();
+            if (S.phase === "paused") S.optionsChanged = true;
+            setPhase(S.phase);
+            overlay.querySelector(`[data-opt="${o}"]`)?.focus();
+        }
+        if (cmd === "export") exportGames();
+        if (cmd === "breakdown") {
+            S.endPhase = S.phase;
+            setPhase("breakdown");
+        }
+        if (cmd === "back") setPhase(S.endPhase || "over");
+    });
+    function togglePause() {
+        if (S.phase === "play") setPhase("paused"); else if (S.phase === "paused") setPhase("play");
+    }
+    pauseBtn.addEventListener("click", togglePause);
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden && S.phase === "play") setPhase("paused");
+    });
+    const MOVES = {
+        up: [ 0, -1 ],
+        down: [ 0, 1 ],
+        left: [ -1, 0 ],
+        right: [ 1, 0 ]
+    };
+    function doAct(act) {
+        if (S.phase !== "play") return;
+        if (MOVES[act]) tryMove(...MOVES[act]); else if (act === "cw") rotate(1); else if (act === "ccw") {
+            if (OPTS.ccwRotation) rotate(-1);
+        } else if (act === "hold") hold(); else if (act === "drop") quickDrop();
+    }
+    document.querySelectorAll("[data-act]").forEach(btn => {
+        const act = btn.dataset.act;
+        let t1, t2;
+        const stop = () => {
+            clearTimeout(t1);
+            clearInterval(t2);
+            btn.classList.remove("pressed");
+        };
+        btn.addEventListener("pointerdown", e => {
+            e.preventDefault();
+            try {
+                btn.setPointerCapture(e.pointerId);
+            } catch (_) {}
+            btn.classList.add("pressed");
+            doAct(act);
+            if (MOVES[act]) t1 = setTimeout(() => {
+                t2 = setInterval(() => doAct(act), CFG.repeatEveryMs);
+            }, CFG.repeatDelayMs);
+        });
+        [ "pointerup", "pointercancel", "lostpointercapture" ].forEach(ev => btn.addEventListener(ev, stop));
+        btn.addEventListener("click", e => {
+            if (e.detail === 0) doAct(act);
+        });
+        btn.addEventListener("contextmenu", e => e.preventDefault());
+    });
+    const KEYS = {
+        arrowleft: "left",
+        a: "left",
+        arrowright: "right",
+        d: "right",
+        arrowup: "up",
+        w: "up",
+        arrowdown: "down",
+        s: "down",
+        q: "ccw",
+        z: "ccw",
+        e: "cw",
+        x: "cw",
+        c: "hold",
+        " ": "drop"
+    };
+    window.addEventListener("keydown", e => {
+        const k = e.key.toLowerCase();
+        if (KEYS[k] && !(k === " " && S.phase !== "play")) {
+            e.preventDefault();
+            if ((KEYS[k] === "cw" || KEYS[k] === "ccw" || KEYS[k] === "hold" || KEYS[k] === "drop") && e.repeat) return;
+            doAct(KEYS[k]);
+            return;
+        }
+        if (k === "p" || k === "escape") {
+            togglePause();
+            return;
+        }
+        if ((k === "enter" || k === " ") && e.target.tagName !== "BUTTON" && S.phase !== "play") {
+            e.preventDefault();
+            if (S.phase === "paused") setPhase("play"); else {
+                newGame();
+                fx.length = 0;
+                setPhase("play");
+            }
+        }
+    });
+    let last = 0;
+    function frame(now) {
+        const dt = Math.min(100, now - last);
+        last = now;
+        if (S.phase === "play") update(dt);
+        draw(now);
+        requestAnimationFrame(frame);
+    }
+    function start() {
+        newGame();
+        S.phase = "title";
+        layout();
+        setPhase(S.phase);
+        new ResizeObserver(layout).observe(stage);
+        requestAnimationFrame(t => {
+            last = t;
+            frame(t);
+        });
+    }
+    start();
+})();
+</script>
+
+</body></html>
