@@ -64,7 +64,8 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
 .stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center}
 .board-col{display:flex;flex-direction:column;align-items:center;gap:9px}
 .well{position:relative;box-shadow:0 0 0 1px var(--edge),0 0 0 5px var(--deck);border-radius:2px}
-.well canvas{display:block}
+.well canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.readout{display:none}
 .toast{position:absolute;left:50%;top:14%;transform:translate(-50%,6px);pointer-events:none;
   font-family:var(--font-display);font-weight:700;font-size:15px;letter-spacing:.06em;text-align:center;white-space:pre-line;
   color:var(--accent);background:var(--scrim);border:1px solid var(--edge);border-radius:6px;padding:6px 12px;
@@ -179,6 +180,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
 </div>
 
 
+<script src="pinwheel-assets.js"></script>
 <script>
 (() => {
     "use strict";
@@ -476,6 +478,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             rot: p.rot
         };
         S.holdUsed = true;
+        sfx("hold");
         if (!held) {
             S.piece = null;
             spawn();
@@ -536,6 +539,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         }
         S.cx += dx;
         S.cy += dy;
+        sfx("move");
     }
     function rotate(dir) {
         const next = new Map;
@@ -548,6 +552,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             return;
         }
         S.cluster = next;
+        sfx("rotate");
         checkLines();
         pushPieceUp();
     }
@@ -555,6 +560,8 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         S.overReason = reason;
         S.newBest = HighScore.submit(S.score);
         GameHistory.add(gameRecord(S, OPTS, S.newBest));
+        music("gameover");
+        if (S.newBest) sfx("highscore");
         setPhase("over");
     }
     function update(dt) {
@@ -594,6 +601,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             gameOver("A piece landed before it was fully on the grid.");
             return;
         }
+        sfx("catch");
         const cells = p.cells.map(([x, y]) => [ p.x + x, p.y + y ]);
         S.holdUsed = false;
         for (const [x, y] of cells) {
@@ -724,6 +732,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         if (wipe) msg += `\n${wipe.key} WIPE  ×${wipe.mult.toFixed(1)}`;
         if (S.level > prevLevel) msg += `\nLevel ${S.level}  ·  ${speedMult(S.level).toFixed(1)}×`;
         toast(msg);
+        sfx(S.level > prevLevel ? "levelup" : wipe ? "wipe" : "clear");
         updateHud();
     }
     function readyColumns() {
@@ -766,6 +775,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             shake(0, 1);
             return;
         }
+        sfx("drop");
         p.y = spot.y;
         attach();
     }
@@ -776,6 +786,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         S.piece = null;
         S.holdUsed = false;
         S.lives -= 1;
+        sfx("miss");
         updateHud();
         if (S.lives <= 0) {
             S.lives = 0;
@@ -788,250 +799,328 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
     const well = document.getElementById("well");
     const css = getComputedStyle(document.documentElement);
     const C = {};
-    const FONT_DISPLAY = css.getPropertyValue("--font-display").trim();
-    [ "well", "grid", "edge", "deck", "fg", "muted", "danger", "plus", "center", "box", "ready", "p-trash", "p-i", "p-o", "p-t", "p-s", "p-z", "p-j", "p-l" ].forEach(n => {
+    [ "danger" ].forEach(n => {
         C[n] = css.getPropertyValue("--" + n).trim();
     });
-    const colorOf = kind => kind === "center" ? C.center : kind === "plus" ? C.plus : C["p-" + kind.toLowerCase()];
-    let cell = 16, W = 0, H = 0, dpr = 1, missAt = -1e9;
-    let shakeAt = -1e9, shakeVec = [ 1, 0 ];
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    function shake(dx, dy) {
-        shakeAt = performance.now();
-        shakeVec = dx || dy ? [ dx, dy ] : [ 1, 0 ];
+    let missAt = -1e9;
+    function shake() {
+        sfx("blocked");
     }
     const fx = [];
-    function addFx(cells, color, dur, peak) {
-        fx.push({
-            cells: cells,
-            color: color,
-            t0: performance.now(),
-            dur: dur,
-            peak: peak
+    function addFx() {}
+    const SW = 256, SH = 224, T = 8;
+    const ASSETS = window.PINWHEEL_ASSETS || {
+        tiles: {},
+        touch: {},
+        screens: {},
+        palettes: null,
+        use: {},
+        audio: {}
+    };
+    const TEMP_BLOCK = "11111111" + "13322221" + "13222221" + "12222221" + "12222221" + "12222221" + "12222221" + "11111111";
+    const TEMP_CENTER = "11111111" + "12222221" + "12333321" + "12322321" + "12322321" + "12333321" + "12222221" + "11111111";
+    const TEMP_OUTLINE = "33333333" + "30000003".repeat(6) + "33333333";
+    const TEMP_DOTTED = "30303030" + "00000003" + "30000000" + "00000003" + "30000000" + "00000003" + "30000000" + "03030303";
+    const TEMP_CORNERS = "33000033" + "30000003" + "00000000".repeat(4) + "30000003" + "33000033";
+    const solid = d => d.repeat(64);
+    const dotAt = (x, y, d) => {
+        const a = solid("0").split("");
+        a[y * 8 + x] = d;
+        return a.join("");
+    };
+    const TEMP_TILES = {
+        "field.empty": dotAt(7, 7, "1"),
+        "field.top-line": "22222222" + dotAt(7, 7, "1").slice(8),
+        "spawn.empty": dotAt(7, 7, "1"),
+        "spawn.margin": solid("1"),
+        "box.floor": Array.from({
+            length: 64
+        }, (_, i) => (i % 8 + (i >> 3)) % 4 === 0 ? "1" : "0").join(""),
+        "block.trash": TEMP_BLOCK,
+        "plus.arm": TEMP_BLOCK,
+        "plus.center": TEMP_CENTER,
+        "silhouette.safe": TEMP_OUTLINE,
+        "silhouette.bad": TEMP_OUTLINE,
+        "next.ghost": TEMP_DOTTED,
+        "ready.mark": TEMP_CORNERS,
+        "box.corner": "33330000" + "30000000".repeat(3) + "00000000".repeat(4)
+    };
+    for (const t of "IOTSZJL") {
+        TEMP_TILES["block." + t] = TEMP_BLOCK;
+        TEMP_TILES["fall." + t] = TEMP_BLOCK;
+    }
+    for (const p of [ "top", "bottom", "left", "right", "tl", "tr", "bl", "br" ]) TEMP_TILES["frame." + p] = solid("1");
+    const NES_HEX = {
+        $0F: "#000000",
+        $2D: "#787878",
+        $00: "#7C7C7C",
+        $10: "#BCBCBC",
+        $30: "#FCFCFC",
+        $01: "#0000FC",
+        $21: "#3CBCFC",
+        $31: "#A4E4FC",
+        $06: "#A81000",
+        $16: "#F83800",
+        $27: "#FCA044",
+        $09: "#007800",
+        $2A: "#58D854",
+        $38: "#F8D878"
+    };
+    const TEMP_PALETTES = {
+        bg0: [ "$0F", "$2D", "$00", "$30" ],
+        bg1: [ "$0F", "$2D", "$21", "$31" ],
+        bg2: [ "$0F", "$2D", "$16", "$27" ],
+        bg3: [ "$0F", "$2D", "$2A", "$38" ],
+        spr0: [ "$0F", "$01", "$21", "$31" ],
+        spr1: [ "$0F", "$06", "$16", "$27" ],
+        spr2: [ "$0F", "$09", "$2A", "$38" ],
+        spr3: [ "$0F", "$00", "$10", "$30" ]
+    };
+    const rgb = h => [ parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16) ];
+    const PAL = {};
+    for (const [n, cols] of Object.entries(TEMP_PALETTES)) PAL[n] = (ASSETS.palettes?.[n] || cols.map(c => NES_HEX[c])).map(rgb);
+    for (const n of [ "bg1", "bg2", "bg3" ]) PAL[n][0] = PAL.bg0[0];
+    const AUDIO = {};
+    function audioFor(slot) {
+        const src = ASSETS.audio[slot];
+        if (!src) return null;
+        return AUDIO[slot] ??= new Audio(src);
+    }
+    function sfx(name) {
+        const a = audioFor("sfx." + name);
+        if (!a) return;
+        try {
+            a.currentTime = 0;
+            a.play().catch(() => {});
+        } catch (_) {}
+    }
+    let musicNow = null;
+    function music(name) {
+        const slot = name ? "music." + name : null;
+        if (musicNow && musicNow.slot === slot) {
+            musicNow.a.play().catch(() => {});
+            return;
+        }
+        if (musicNow) musicNow.a.pause();
+        musicNow = null;
+        const a = slot && audioFor(slot);
+        if (!a) return;
+        a.loop = name !== "gameover";
+        a.currentTime = 0;
+        a.play().catch(() => {});
+        musicNow = {
+            slot: slot,
+            a: a
+        };
+    }
+    function phaseAudio(next, prev) {
+        if (next === prev) return;
+        if (next === "title") music("title");
+        if (next === "play") {
+            if (prev === "paused") sfx("pause");
+            music("game");
+        }
+        if (next === "paused") {
+            sfx("pause");
+            musicNow?.a.pause();
+        }
+    }
+    const firstTouch = () => {
+        if (S.phase === "title") music("title");
+    };
+    window.addEventListener("pointerdown", firstTouch, {
+        once: true
+    });
+    window.addEventListener("keydown", firstTouch, {
+        once: true
+    });
+    const tileOf = slot => ASSETS.tiles[slot] || TEMP_TILES[slot] || null;
+    const palOf = slot => PAL[ASSETS.use[slot] || "bg0"];
+    board.width = SW;
+    board.height = SH;
+    const fbuf = ctx.createImageData(SW, SH);
+    const px = fbuf.data;
+    function blit(digits, size, x, y, pal, sprite, flipX = false, flipY = false) {
+        for (let ty = 0; ty < size; ty++) {
+            const sy = y + ty;
+            if (sy < 0 || sy >= SH) continue;
+            for (let tx = 0; tx < size; tx++) {
+                const sx = x + tx;
+                if (sx < 0 || sx >= SW) continue;
+                const d = digits.charCodeAt((flipY ? size - 1 - ty : ty) * size + (flipX ? size - 1 - tx : tx)) - 48;
+                if (sprite && d === 0) continue;
+                const c = pal[d], i = (sy * SW + sx) * 4;
+                px[i] = c[0];
+                px[i + 1] = c[1];
+                px[i + 2] = c[2];
+                px[i + 3] = 255;
+            }
+        }
+    }
+    function tile(slot, x, y, palSlot = slot, sprite = false, flipX = false, flipY = false) {
+        const d = tileOf(slot);
+        if (d) blit(d, T, x, y, palOf(palSlot), sprite, flipX, flipY);
+    }
+    const FONT_NAMES = {
+        ".": "period",
+        ",": "comma",
+        ":": "colon",
+        "'": "apostrophe",
+        "!": "exclaim",
+        "?": "question",
+        "+": "plus",
+        "-": "minus",
+        "×": "times",
+        "·": "dot",
+        "/": "slash",
+        "(": "lparen",
+        ")": "rparen"
+    };
+    let TEMP_textQueue = [];
+    function text(str, x, y) {
+        [ ...String(str).toUpperCase() ].forEach((ch, i) => {
+            if (ch === " ") return;
+            const slot = "font." + (FONT_NAMES[ch] || ch);
+            if (ASSETS.tiles[slot]) tile(slot, x + i * T, y); else TEMP_textQueue.push([ ch, x + i * T, y ]);
         });
+    }
+    const FX = 8, FY = 8;
+    const cellX = x => FX + x * T;
+    const cellY = y => FY + (y + CFG.bufferRows) * T;
+    const HUD_X = FX + CFG.cols * T + 12;
+    function drawScreen(name) {
+        const scr = ASSETS.screens[name];
+        if (!scr) return false;
+        scr.map.forEach((t, i) => blit(scr.tiles[t], T, i % 32 * T, Math.floor(i / 32) * T, PAL.bg0, false));
+        return true;
+    }
+    function drawField() {
+        const top = -CFG.bufferRows;
+        if (!drawScreen("screen.play")) {
+            const fw = CFG.cols * T, fh = (CFG.rows + CFG.bufferRows) * T;
+            for (let x = FX; x < FX + fw; x += T) {
+                tile("frame.top", x, FY - T);
+                tile("frame.bottom", x, FY + fh);
+            }
+            for (let y = FY; y < FY + fh; y += T) {
+                tile("frame.left", FX - T, y);
+                tile("frame.right", FX + fw, y);
+            }
+            tile("frame.tl", FX - T, FY - T);
+            tile("frame.tr", FX + fw, FY - T);
+            tile("frame.bl", FX - T, FY + fh);
+            tile("frame.br", FX + fw, FY + fh);
+        }
+        for (let y = top; y < CFG.rows; y++) for (let x = 0; x < CFG.cols; x++) {
+            let slot;
+            if (y < 0) slot = x >= BUF_LEFT && x < BUF_LEFT + CFG.bufferWidth ? "spawn.empty" : "spawn.margin"; else if (Math.abs(x - S.cx) <= BOX_HALF && Math.abs(y - S.cy) <= BOX_HALF) slot = "box.floor"; else slot = y === 0 ? "field.top-line" : "field.empty";
+            tile(slot, cellX(x), cellY(y));
+        }
+        for (const [k, v] of S.cluster) {
+            const [dx, dy] = parse(k);
+            const slot = v.kind === "center" ? "plus.center" : v.kind === "plus" ? "plus.arm" : v.kind === "trash" ? "block.trash" : "block." + v.kind;
+            tile(slot, cellX(S.cx + dx), cellY(S.cy + dy));
+        }
+    }
+    function drawSprites() {
+        const inField = (x, y) => x >= 0 && x < CFG.cols && y >= -CFG.bufferRows && y < CFG.rows;
+        if (S.next && S.phase !== "over" && S.phase !== "breakdown") {
+            for (const [cx, cy] of S.next.cells) tile("next.ghost", cellX(S.next.x + cx), cellY(cy - CFG.bufferRows), "next.ghost", true);
+        }
+        for (const [sx, sy] of [ [ -1, -1 ], [ 1, -1 ], [ -1, 1 ], [ 1, 1 ] ]) {
+            tile("box.corner", cellX(S.cx + sx * BOX_HALF), cellY(S.cy + sy * BOX_HALF), "box.corner", true, sx > 0, sy > 0);
+        }
+        for (const dx of readyColumns()) {
+            for (let dy = -BOX_HALF; dy <= BOX_HALF; dy++) tile("ready.mark", cellX(S.cx + dx), cellY(S.cy + dy), "ready.mark", true);
+        }
+        const p = S.piece;
+        if (!p) return;
+        const spot = OPTS.silhouette && S.phase !== "over" ? landingSpot() : null;
+        const sil = spot && (spot.danger ? "silhouette.bad" : "silhouette.safe");
+        const drawSil = () => {
+            for (const [cx, cy] of p.cells) if (inField(p.x + cx, spot.y + cy)) tile(sil, cellX(p.x + cx), cellY(spot.y + cy), sil, true);
+        };
+        if (spot && spot.y !== p.y) drawSil();
+        for (const [cx, cy] of p.cells) if (inField(p.x + cx, p.y + cy)) tile("fall." + p.type, cellX(p.x + cx), cellY(p.y + cy), "fall." + p.type, true);
+        if (spot && spot.y === p.y && spot.danger) drawSil();
+    }
+    function drawHud() {
+        const x = HUD_X;
+        text("SCORE", x, 8);
+        text(S.score, x, 16);
+        text("BEST", x, 32);
+        text(HighScore.best, x, 40);
+        text("LV " + S.level, x, 56);
+        text("SPEED", x, 72);
+        text(speedMult(S.level).toFixed(1) + "×", x, 80);
+        const toNext = pointsToNext(S.score, S.level);
+        text("NEXT LV", x, 96);
+        text(toNext === null ? "MAX" : toNext, x, 104);
+        text("HOLD", x, 128);
+        if (S.hold) {
+            for (const [cx, cy] of S.hold.cells) tile("block." + S.hold.type, x + cx * T, 140 + cy * T, S.holdUsed ? "block.trash" : "block." + S.hold.type);
+        }
+    }
+    function draw() {
+        const bd = PAL.bg0[0];
+        for (let i = 0; i < px.length; i += 4) {
+            px[i] = bd[0];
+            px[i + 1] = bd[1];
+            px[i + 2] = bd[2];
+            px[i + 3] = 255;
+        }
+        TEMP_textQueue = [];
+        if (S.phase === "title" && drawScreen("screen.title")) {} else if (S.phase === "paused" && drawScreen("screen.pause")) {} else if (S.phase === "over" && drawScreen("screen.gameover")) {} else if (S.phase === "breakdown" && drawScreen("screen.breakdown")) {} else {
+            drawField();
+            drawSprites();
+            drawHud();
+        }
+        ctx.putImageData(fbuf, 0, 0);
+        if (TEMP_textQueue.length) {
+            const c = PAL.bg0[3];
+            ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+            ctx.font = "8px monospace";
+            ctx.textBaseline = "top";
+            for (const [ch, x, y] of TEMP_textQueue) ctx.fillText(ch, x + 1, y);
+        }
     }
     function layout() {
         const r = stage.getBoundingClientRect();
-        cell = Math.max(6, Math.floor(Math.min((r.width - 12) / CFG.cols, (r.height - 12) / (CFG.rows + CFG.bufferRows))));
-        W = cell * CFG.cols;
-        H = cell * CFG.rows;
-        const TH = H + cell * CFG.bufferRows;
-        dpr = Math.min(window.devicePixelRatio || 1, 3);
-        board.width = Math.round(W * dpr);
-        board.height = Math.round(TH * dpr);
-        board.style.width = W + "px";
-        board.style.height = TH + "px";
-        well.style.width = W + "px";
-        well.style.height = TH + "px";
+        const fit = Math.min((r.width - 12) / SW, (r.height - 12) / SH);
+        const k = fit >= 2 ? Math.floor(fit) : fit;
+        board.style.width = SW * k + "px";
+        board.style.height = SH * k + "px";
+        well.style.width = SW * k + "px";
+        well.style.height = SH * k + "px";
     }
-    function rr(c, x, y, w, h, r) {
-        r = Math.min(r, w / 2, h / 2);
-        c.beginPath();
-        c.moveTo(x + r, y);
-        c.arcTo(x + w, y, x + w, y + h, r);
-        c.arcTo(x + w, y + h, x, y + h, r);
-        c.arcTo(x, y + h, x, y, r);
-        c.arcTo(x, y, x + w, y, r);
-        c.closePath();
-    }
-    function paint(c, px, py, s, color, o = {}) {
-        const g = Math.max(1, s * .07), x = px + g, y = py + g, w = s - 2 * g, r = Math.max(1.5, s * .16);
-        c.globalAlpha = o.alpha ?? 1;
-        c.fillStyle = color;
-        rr(c, x, y, w, w, r);
-        c.fill();
-        c.fillStyle = "rgba(255,255,255,.26)";
-        rr(c, x + w * .14, y + w * .1, w * .72, Math.max(1, w * .13), w * .06);
-        c.fill();
-        c.fillStyle = "rgba(0,0,0,.24)";
-        rr(c, x + w * .08, y + w * .78, w * .84, Math.max(1, w * .12), w * .06);
-        c.fill();
-        if (o.center) {
-            c.strokeStyle = "rgba(28,20,6,.75)";
-            c.lineWidth = Math.max(1.5, s * .09);
-            c.beginPath();
-            c.arc(x + w / 2, y + w / 2, w * .2, 0, Math.PI * 2);
-            c.stroke();
-        }
-        if (o.glow) {
-            c.globalAlpha = o.glow * .5;
-            c.fillStyle = "#ffffff";
-            rr(c, x, y, w, w, r);
-            c.fill();
-        }
-        if (o.tint) {
-            c.globalAlpha = o.tint;
-            c.fillStyle = C.danger;
-            rr(c, x, y, w, w, r);
-            c.fill();
-        }
-        c.globalAlpha = 1;
-    }
-    function ghost(c, px, py, s, color) {
-        const g = Math.max(1, s * .07), w = s - 2 * g, r = Math.max(1.5, s * .16);
-        c.globalAlpha = .18;
-        c.fillStyle = color;
-        rr(c, px + g, py + g, w, w, r);
-        c.fill();
-        c.globalAlpha = .55;
-        c.strokeStyle = color;
-        c.lineWidth = 1;
-        rr(c, px + g + .5, py + g + .5, w - 1, w - 1, r);
-        c.stroke();
-        c.globalAlpha = 1;
-    }
-    function drawBuffer() {
-        const s = cell, B = CFG.bufferRows * s, bx = BUF_LEFT * s, bw = CFG.bufferWidth * s;
-        ctx.fillStyle = C.deck;
-        ctx.fillRect(0, -B, W, B);
-        ctx.fillStyle = C.well;
-        ctx.fillRect(bx, -B, bw, B);
-        ctx.strokeStyle = C.grid;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let x = BUF_LEFT + 1; x < BUF_LEFT + CFG.bufferWidth; x++) {
-            ctx.moveTo(x * s + .5, -B);
-            ctx.lineTo(x * s + .5, 0);
-        }
-        for (let y = 1; y < CFG.bufferRows; y++) {
-            ctx.moveTo(bx, -B + y * s + .5);
-            ctx.lineTo(bx + bw, -B + y * s + .5);
-        }
-        ctx.stroke();
-        ctx.strokeStyle = C.edge;
-        ctx.strokeRect(bx + .5, -B + .5, bw - 1, B);
-        const mx = BUF_LEFT + CFG.bufferWidth, mw = CFG.cols - mx;
-        ctx.fillStyle = C.muted;
-        ctx.font = `500 ${Math.max(8, Math.round(s * .75))}px ${FONT_DISPLAY}`;
-        ctx.textBaseline = "bottom";
-        ctx.textAlign = "center";
-        ctx.fillText("HOLD", (mx + mw / 2) * s, -2);
-        ctx.textAlign = "left";
-        if (S.hold) {
-            const hc = S.hold.cells, cs = Math.min(s * .6, (mw * s - 4) / 4);
-            const hw = Math.max(...hc.map(c => c[0])) + 1, hh = Math.max(...hc.map(c => c[1])) + 1;
-            const px = (mx + mw / 2) * s - hw * cs / 2, py = -B + (B - s * .95 - hh * cs) / 2;
-            for (const [x, y] of hc) paint(ctx, px + x * cs, py + y * cs, cs, colorOf(S.hold.type), {
-                alpha: S.holdUsed ? .4 : 1
-            });
-        }
-        if (!S.next || S.phase === "over" || S.phase === "won" || S.phase === "breakdown") return;
-        const n = S.next;
-        for (const [cx, cy] of n.cells) ghost(ctx, (n.x + cx) * s, (cy - CFG.bufferRows) * s, s, colorOf(n.type));
-    }
-    function draw(now) {
-        const s = cell;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, CFG.bufferRows * s * dpr);
-        ctx.globalAlpha = 1;
-        drawBuffer();
-        ctx.fillStyle = C.well;
-        ctx.fillRect(0, 0, W, H);
-        ctx.strokeStyle = C.grid;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let x = 1; x < CFG.cols; x++) {
-            ctx.moveTo(x * s + .5, 0);
-            ctx.lineTo(x * s + .5, H);
-        }
-        for (let y = 1; y < CFG.rows; y++) {
-            ctx.moveTo(0, y * s + .5);
-            ctx.lineTo(W, y * s + .5);
-        }
-        ctx.stroke();
-        ctx.strokeStyle = C.edge;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(0, .75);
-        ctx.lineTo(W, .75);
-        ctx.stroke();
-        let ox = 0, oy = 0, tint = 0;
-        const st = (now - shakeAt) / CFG.shakeMs;
-        if (st >= 0 && st < 1) {
-            if (reduceMotion.matches) tint = (1 - st) * .55; else {
-                const a = Math.sin(st * Math.PI * 6) * (1 - st) * s * .4;
-                ox = shakeVec[0] * a;
-                oy = shakeVec[1] * a;
+    (function touchArt() {
+        const names = {
+            up: "up",
+            down: "down",
+            left: "left",
+            right: "right",
+            cw: "cw",
+            ccw: "ccw",
+            hold: "hold",
+            drop: "drop"
+        };
+        const paint = (slot, el) => {
+            const d = ASSETS.touch[slot];
+            if (!d || !el) return;
+            const c = document.createElement("canvas");
+            c.width = c.height = 16;
+            const cx = c.getContext("2d"), img = cx.createImageData(16, 16), pal = PAL[ASSETS.use[slot] || "spr3"];
+            for (let i = 0; i < 256; i++) {
+                const v = d.charCodeAt(i) - 48;
+                if (!v) continue;
+                img.data.set([ ...pal[v], 255 ], i * 4);
             }
-        }
-        {
-            const bx = (S.cx - BOX_HALF) * s + ox, by = (S.cy - BOX_HALF) * s + oy, bw = CFG.boxSize * s;
-            ctx.globalAlpha = .07;
-            ctx.fillStyle = C.box;
-            ctx.fillRect(bx, by, bw, bw);
-            ctx.globalAlpha = .85;
-            ctx.strokeStyle = C.box;
-            ctx.lineWidth = Math.max(1.5, s * .1);
-            ctx.strokeRect(bx + .75, by + .75, bw - 1.5, bw - 1.5);
-            ctx.globalAlpha = 1;
-        }
-        const ready = readyColumns();
-        if (ready.size) {
-            ctx.globalAlpha = .6;
-            ctx.fillStyle = C.ready;
-            for (const dx of ready) ctx.fillRect((S.cx + dx) * s + ox, (S.cy - BOX_HALF) * s + oy, s, CFG.boxSize * s);
-            ctx.globalAlpha = 1;
-        }
-        for (const [k, v] of S.cluster) {
-            const [dx, dy] = parse(k), x = S.cx + dx, y = S.cy + dy;
-            paint(ctx, x * s + ox, y * s + oy, s, colorOf(v.kind), {
-                center: v.kind === "center",
-                tint: tint
-            });
-        }
-        const p = S.piece;
-        if (p) {
-            const spot = OPTS.silhouette && S.phase !== "over" ? landingSpot() : null;
-            const outline = alpha => {
-                const bad = !!spot.danger, g = Math.max(1, s * .07), w = s - 2 * g, r = Math.max(1.5, s * .16);
-                ctx.strokeStyle = bad ? C.danger : C.fg;
-                ctx.lineWidth = bad ? Math.max(1.5, s * .12) : 1.25;
-                for (const [cx, cy] of p.cells) {
-                    const x = p.x + cx, y = spot.y + cy;
-                    if (y < -CFG.bufferRows) continue;
-                    if (bad) {
-                        ctx.globalAlpha = alpha * .18;
-                        ctx.fillStyle = C.danger;
-                        rr(ctx, x * s + g, y * s + g, w, w, r);
-                        ctx.fill();
-                    }
-                    ctx.globalAlpha = alpha * (bad ? .95 : .5);
-                    rr(ctx, x * s + g + .5, y * s + g + .5, w - 1, w - 1, r);
-                    ctx.stroke();
-                }
-                ctx.globalAlpha = 1;
-            };
-            if (spot && spot.y !== p.y) outline(1);
-            const glow = p.graceStart !== null ? clamp((S.time - p.graceStart) / CFG.graceMs, 0, 1) : 0;
-            for (const [cx, cy] of p.cells) {
-                const x = p.x + cx, y = p.y + cy;
-                if (x >= 0 && x < CFG.cols && y >= -CFG.bufferRows && y < CFG.rows) paint(ctx, x * s, y * s, s, colorOf(p.type), {
-                    glow: glow
-                });
-            }
-            if (spot && spot.y === p.y && spot.danger) outline(1);
-        }
-        for (let i = fx.length - 1; i >= 0; i--) {
-            const f = fx[i], a = 1 - (now - f.t0) / f.dur;
-            if (a <= 0) {
-                fx.splice(i, 1);
-                continue;
-            }
-            ctx.globalAlpha = a * f.peak;
-            ctx.fillStyle = f.color;
-            for (const [x, y] of f.cells) if (inGrid(x, y)) {
-                rr(ctx, x * s + 1, y * s + 1, s - 2, s - 2, s * .16);
-                ctx.fill();
-            }
-            ctx.globalAlpha = 1;
-        }
-        const m = (now - missAt) / 450;
-        if (m >= 0 && m < 1) {
-            ctx.globalAlpha = (1 - m) * .6;
-            ctx.fillStyle = C.danger;
-            ctx.fillRect(0, H - Math.max(3, s * .3), W, Math.max(3, s * .3));
-            ctx.globalAlpha = 1;
-        }
-    }
+            cx.putImageData(img, 0, 0);
+            el.innerHTML = `<img src="${c.toDataURL()}" alt="" style="width:70%;height:70%;image-rendering:pixelated">`;
+        };
+        for (const [act, n] of Object.entries(names)) paint("touch." + n, document.querySelector(`[data-act="${act}"]`));
+        paint("touch.pause", document.getElementById("pauseBtn"));
+    })();
     const $ = id => document.getElementById(id);
     const scoreEl = $("score"), levelEl = $("level"), speedEl = $("speed"), livesEl = $("lives"), toNextEl = $("toNext"), bestEl = $("best");
     const overlay = $("overlay"), toastEl = $("toast"), pauseBtn = $("pauseBtn");
@@ -1089,6 +1178,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         return `\n      <div class="card bd">\n        <span class="label">Score breakdown</span>\n        <h1>${S.score.toLocaleString("en-US")}</h1>\n        <section><h2>Blocks cleared</h2><dl>\n          <div class="total"><dt>Total</dt><dd>${S.clearedBlocks + S.clearedTrash}</dd></div>\n          <div class="sub"><dt>Blocks</dt><dd>${S.clearedBlocks}</dd></div>\n          <div class="sub"><dt>Trash</dt><dd>${S.clearedTrash}</dd></div>\n        </dl></section>\n        <section><h2>Pieces spawned</h2>\n          <div class="pcs">${types.map(t => `<div><span class="ic">${pieceIcon(t)}</span>: ${S.spawned[t] || 0}</div>`).join("")}</div>\n          <dl><div class="total"><dt>Total</dt><dd>${spawnedTotal}</dd></div></dl>\n        </section>\n        <section><h2>Lines cleared</h2><dl>\n          <div class="total"><dt>Total cleared</dt><dd>${S.lines}</dd></div>\n          <div class="sub"><dt>Horizontals</dt><dd>${S.linesH}</dd></div>\n          <div class="sub"><dt>Verticals</dt><dd>${S.linesV}</dd></div>\n          ${sizes}\n        </dl></section>\n        <section><h2>Wipe bonuses</h2><dl>\n          <div><dt>Box wipes (×${CFG.boxWipeMult.toFixed(1)})</dt><dd>${S.wipes.BOX}</dd></div>\n          <div><dt>Screen wipes (×${CFG.screenWipeMult.toFixed(1)})</dt><dd>${S.wipes.SCREEN}</dd></div>\n          <div><dt>Full wipes (×${CFG.fullWipeMult.toFixed(1)})</dt><dd>${S.wipes.FULL}</dd></div>\n        </dl></section>\n        <div class="btns"><button class="primary" type="button" data-cmd="back">Back</button>\n        <button class="ghost" type="button" data-cmd="start">Play again</button></div>\n      </div>`;
     }
     function setPhase(phase) {
+        phaseAudio(phase, S.phase);
         S.phase = phase;
         if (phase === "play") {
             overlay.hidden = true;
@@ -1106,6 +1196,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         const b = e.target.closest("[data-cmd]");
         if (!b) return;
         const cmd = b.dataset.cmd;
+        sfx("menu");
         if (cmd === "start") {
             newGame();
             fx.length = 0;
