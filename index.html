@@ -595,6 +595,17 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             }
         }
     }
+    function segments(type, cells) {
+        if (type !== "I" && type !== "O") return cells.map(() => null);
+        const order = [ ...cells.keys() ].sort((a, b) => cells[a][1] - cells[b][1] || cells[a][0] - cells[b][0]);
+        const name = type === "O" ? "O" : cells[0][1] === cells[1][1] ? "IHori" : "IVert";
+        const out = [];
+        order.forEach((i, n) => {
+            out[i] = name + (n + 1);
+        });
+        return out;
+    }
+    const blockSlot = (type, seg) => "block." + (seg || type);
     function attach() {
         const p = S.piece;
         if (p.cells.some(([, y]) => p.y + y < 0)) {
@@ -604,12 +615,16 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         sfx("catch");
         const cells = p.cells.map(([x, y]) => [ p.x + x, p.y + y ]);
         S.holdUsed = false;
-        for (const [x, y] of cells) {
+        const segs = segments(p.type, p.cells);
+        cells.forEach(([x, y], i) => {
             const dx = x - S.cx, dy = y - S.cy;
-            S.cluster.set(key(dx, dy), {
-                kind: inBox(dx, dy) ? p.type : "trash"
+            S.cluster.set(key(dx, dy), inBox(dx, dy) ? {
+                kind: p.type,
+                seg: segs[i]
+            } : {
+                kind: "trash"
             });
-        }
+        });
         S.piece = null;
         addFx(cells, "#ffffff", 160, .35);
         checkLines();
@@ -849,6 +864,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         TEMP_TILES["block." + t] = TEMP_BLOCK;
         TEMP_TILES["fall." + t] = TEMP_BLOCK;
     }
+    for (const n of [ 1, 2, 3, 4 ]) for (const seg of [ "IHori", "IVert", "O" ]) TEMP_TILES["block." + seg + n] = TEMP_BLOCK;
     for (const p of [ "top", "bottom", "left", "right", "tl", "tr", "bl", "br" ]) TEMP_TILES["frame." + p] = solid("1");
     const NES_HEX = {
         $0F: "#000000",
@@ -1018,7 +1034,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         }
         for (const [k, v] of S.cluster) {
             const [dx, dy] = parse(k);
-            const slot = v.kind === "center" ? "plus.center" : v.kind === "plus" ? "plus.arm" : v.kind === "trash" ? "block.trash" : "block." + v.kind;
+            const slot = v.kind === "center" ? "plus.center" : v.kind === "plus" ? "plus.arm" : v.kind === "trash" ? "block.trash" : blockSlot(v.kind, v.seg);
             tile(slot, cellX(S.cx + dx), cellY(S.cy + dy));
         }
     }
@@ -1058,7 +1074,11 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         text(toNext === null ? "MAX" : toNext, x, 104);
         text("HOLD", x, 128);
         if (S.hold) {
-            for (const [cx, cy] of S.hold.cells) tile("block." + S.hold.type, x + cx * T, 140 + cy * T, S.holdUsed ? "block.trash" : "block." + S.hold.type);
+            const segs = segments(S.hold.type, S.hold.cells);
+            S.hold.cells.forEach(([cx, cy], i) => {
+                const slot = blockSlot(S.hold.type, segs[i]);
+                tile(slot, x + cx * T, 140 + cy * T, S.holdUsed ? "block.trash" : slot);
+            });
         }
     }
     function draw() {
