@@ -443,7 +443,10 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
                 SCREEN: 0,
                 FULL: 0
             },
-            time: 0
+            time: 0,
+            clearing: null,
+            readyCols: new Set,
+            readyT: 0
         };
         S.next = rollPiece();
     }
@@ -542,7 +545,8 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         sfx("move");
     }
     function turnSegment(seg, dir) {
-        if (!seg || !seg.startsWith("I")) return seg;
+        if (!seg) return seg;
+        if (seg.startsWith("O")) return "O" + ((+seg.slice(1) - 1 + (dir > 0 ? 1 : 3)) % 4 + 1);
         const n = +seg.slice(-1), hori = seg.startsWith("IHori");
         if (dir > 0) return hori ? "IVert" + n : "IHori" + (5 - n);
         return hori ? "IVert" + (5 - n) : "IHori" + n;
@@ -560,10 +564,10 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             shake(0, 0);
             return;
         }
+        const marked = new Set([ ...readyColumns() ].map(dx => dir > 0 ? dx : -dx));
         S.cluster = next;
         sfx("rotate");
-        checkLines();
-        pushPieceUp();
+        checkLines(marked, pushPieceUp);
     }
     function gameOver(reason) {
         S.overReason = reason;
@@ -574,6 +578,12 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         setPhase("over");
     }
     function update(dt) {
+        updateReady(dt);
+        if (S.clearing) {
+            S.clearing.t += dt;
+            if (S.clearing.t >= CLEAR_FRAMES * NES_FRAME_MS - .5) finishClear();
+            return;
+        }
         S.time += dt;
         if (!S.piece) {
             spawn();
@@ -654,7 +664,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         const n = h + v;
         S.clearSizes[n] = (S.clearSizes[n] || 0) + 1;
     }
-    function checkLines() {
+    function checkLines(markedRows = new Set, then = null) {
         const rows = new Map, cols = new Map;
         for (const [k, v] of S.cluster) {
             const [dx, dy] = parse(k);
@@ -668,7 +678,22 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         for (const [dy, xs] of rows) if (hasRun(xs)) R.push(dy);
         if (OPTS.verticalClears) for (const [dx, ys] of cols) if (hasRun(ys)) C.push(dx);
         const n = R.length + C.length;
-        if (!n) return;
+        if (!n) {
+            if (then) then();
+            return;
+        }
+        S.clearing = {
+            R: R,
+            C: C,
+            marked: markedRows,
+            t: 0,
+            then: then
+        };
+    }
+    function finishClear() {
+        const {R: R, C: C, then: then} = S.clearing;
+        S.clearing = null;
+        const n = R.length + C.length;
         recordClear(R.length, C.length);
         const shiftBy = (v, lines) => {
             if (v === 0) return 0;
@@ -758,6 +783,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         toast(msg);
         sfx(S.level > prevLevel ? "levelup" : wipe ? "wipe" : "clear");
         updateHud();
+        if (then) then();
     }
     function readyColumns() {
         const cols = new Map;
@@ -770,6 +796,24 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         const ready = new Set;
         for (const [dx, ys] of cols) if (hasRun(ys)) ready.add(dx);
         return ready;
+    }
+    const NES_FRAME_MS = 1e3 / 60;
+    const MARK_FRAMES = 2;
+    const CLEAR_FRAMES = 14;
+    const MARK_SEQ = {
+        ready: [ "ready.anim1", "ready.anim2", "ready.anim3" ],
+        fresh: [ "ready.anim1", "ready.anim2", "ready.anim3", "ready.mark", "marker.cleared1", "marker.cleared2", "marker.cleared3" ],
+        marked: [ "ready.mark", "ready.mark", "ready.mark", "ready.mark", "marker.cleared1", "marker.cleared2", "marker.cleared3" ]
+    };
+    function markSlot(kind, ms) {
+        const step = Math.floor(Math.floor(ms / NES_FRAME_MS + 1e-9) / MARK_FRAMES);
+        return MARK_SEQ[kind][step] || (kind === "ready" ? "ready.mark" : "marker.cleared3");
+    }
+    function updateReady(dt) {
+        const clearing = new Set(S.clearing ? S.clearing.C : []);
+        const now = [ ...readyColumns() ].filter(dx => !clearing.has(dx));
+        if (now.some(dx => !S.readyCols.has(dx))) S.readyT = 0; else S.readyT += dt;
+        S.readyCols = new Set(now);
     }
     function landingSpot() {
         const p = S.piece;
@@ -968,14 +1012,15 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
     board.height = SH;
     const fbuf = ctx.createImageData(SW, SH);
     const px = fbuf.data;
-    function blit(digits, size, x, y, pal, sprite, flipX = false, flipY = false) {
+    function blit(digits, size, x, y, pal, sprite, flipX = false, flipY = false, turn = false) {
         for (let ty = 0; ty < size; ty++) {
             const sy = y + ty;
             if (sy < 0 || sy >= SH) continue;
             for (let tx = 0; tx < size; tx++) {
                 const sx = x + tx;
                 if (sx < 0 || sx >= SW) continue;
-                const d = digits.charCodeAt((flipY ? size - 1 - ty : ty) * size + (flipX ? size - 1 - tx : tx)) - 48;
+                const u = flipX ? size - 1 - tx : tx, v = flipY ? size - 1 - ty : ty;
+                const d = digits.charCodeAt(turn ? u * size + v : v * size + u) - 48;
                 if (sprite && d === 0) continue;
                 const c = pal[d], i = (sy * SW + sx) * 4;
                 px[i] = c[0];
@@ -985,9 +1030,9 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             }
         }
     }
-    function tile(slot, x, y, palSlot = slot, sprite = false, flipX = false, flipY = false) {
+    function tile(slot, x, y, palSlot = slot, sprite = false, flipX = false, flipY = false, turn = false) {
         const d = tileOf(slot);
-        if (d) blit(d, T, x, y, palOf(palSlot), sprite, flipX, flipY);
+        if (d) blit(d, T, x, y, palOf(palSlot), sprite, flipX, flipY, turn);
     }
     const FONT_NAMES = {
         ".": "period",
@@ -1067,9 +1112,19 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             tile("box.edge-top", cellX(S.cx + sx * BOX_HALF), cellY(S.cy + sy * out), "box.edge-top", true, fx, fy);
             tile("box.edge-left", cellX(S.cx + sx * out), cellY(S.cy + sy * BOX_HALF), "box.edge-left", true, fx, fy);
         }
-        for (const dx of readyColumns()) {
-            tile("ready.mark", cellX(S.cx + dx), cellY(S.cy - BOX_HALF), "ready.mark", true);
-            tile("ready.mark", cellX(S.cx + dx), cellY(S.cy + BOX_HALF), "ready.mark", true, true, true);
+        const colMarks = (dx, slot) => {
+            tile(slot, cellX(S.cx + dx), cellY(S.cy - out), slot, true);
+            tile(slot, cellX(S.cx + dx), cellY(S.cy + out), slot, true, true, true);
+        };
+        for (const dx of S.readyCols) colMarks(dx, markSlot("ready", S.readyT));
+        if (S.clearing) {
+            const t = S.clearing.t;
+            for (const dx of S.clearing.C) colMarks(dx, markSlot("fresh", t));
+            for (const dy of S.clearing.R) {
+                const slot = markSlot(S.clearing.marked.has(dy) ? "marked" : "fresh", t);
+                tile(slot, cellX(S.cx - out), cellY(S.cy + dy), slot, true, false, false, true);
+                tile(slot, cellX(S.cx + out), cellY(S.cy + dy), slot, true, true, false, true);
+            }
         }
         const p = S.piece;
         if (!p) return;
@@ -1278,7 +1333,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         right: [ 1, 0 ]
     };
     function doAct(act) {
-        if (S.phase !== "play") return;
+        if (S.phase !== "play" || S.clearing) return;
         if (MOVES[act]) tryMove(...MOVES[act]); else if (act === "cw") rotate(1); else if (act === "ccw") {
             if (OPTS.ccwRotation) rotate(-1);
         } else if (act === "hold") hold(); else if (act === "drop") quickDrop();
