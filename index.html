@@ -1068,7 +1068,8 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             tile("box.edge-left", cellX(S.cx + sx * out), cellY(S.cy + sy * BOX_HALF), "box.edge-left", true, fx, fy);
         }
         for (const dx of readyColumns()) {
-            for (let dy = -BOX_HALF; dy <= BOX_HALF; dy++) tile("ready.mark", cellX(S.cx + dx), cellY(S.cy + dy), "ready.mark", true);
+            tile("ready.mark", cellX(S.cx + dx), cellY(S.cy - BOX_HALF), "ready.mark", true);
+            tile("ready.mark", cellX(S.cx + dx), cellY(S.cy + BOX_HALF), "ready.mark", true, true, true);
         }
         const p = S.piece;
         if (!p) return;
