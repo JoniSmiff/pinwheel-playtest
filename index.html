@@ -123,6 +123,9 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
 @media (max-height:640px){.score output{font-size:20px}.hud{gap:8px}.app{gap:8px;padding-block:6px}}
 
 .toggles{display:flex;flex-direction:column;gap:6px}
+.scale{display:flex;align-items:center;gap:12px;border:1px solid var(--edge);border-radius:6px;padding:8px 10px}
+.scale input{flex:1;min-width:0;accent-color:var(--accent)}
+.scale output{font-family:var(--font-display);font-size:12px;letter-spacing:.06em;text-transform:uppercase;min-width:9ch;text-align:right}
 .tog{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;background:transparent;border:1px solid var(--edge);border-radius:6px;padding:8px 10px;font-family:var(--font-display);font-size:12px;letter-spacing:.06em;text-transform:uppercase;text-align:left}
 .tog .sw{position:relative;flex:none;width:34px;height:18px;border-radius:9px;background:var(--edge);transition:background .15s}
 .tog .sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
@@ -580,14 +583,14 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
     }
     function update(dt) {
         updateReady(dt);
-        if (S.wilt && (S.wilt.t += dt) >= WILT_FRAMES * NES_FRAME_MS - .5) S.wilt = null;
+        if (S.wilt && (S.wilt.t += dt) >= MARK_TIMING.wilt * NES_FRAME_MS - .5) S.wilt = null;
         if (S.clearing) {
             S.clearing.t += dt;
-            if (!S.clearing.sound && S.clearing.t >= CLEAR_SOUND_FRAME * NES_FRAME_MS - .5) {
+            if (!S.clearing.sound && S.clearing.t >= S.clearing.soundFrame * NES_FRAME_MS - .5) {
                 S.clearing.sound = true;
                 sfx(clearSound(clearResult(S.clearing.R, S.clearing.C)));
             }
-            if (S.clearing.t >= CLEAR_FRAMES * NES_FRAME_MS - .5) finishClear();
+            if (S.clearing.t >= S.clearing.frames * NES_FRAME_MS - .5) finishClear();
             return;
         }
         S.time += dt;
@@ -688,13 +691,16 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             if (then) then();
             return;
         }
+        const kinds = [ ...R.map(dy => markedRows.has(dy) ? "marked" : "fresh"), ...C.map(() => "fresh") ];
         S.clearing = {
             R: R,
             C: C,
             marked: markedRows,
             t: 0,
             then: then,
-            sound: false
+            sound: false,
+            frames: clearFrames(kinds),
+            soundFrame: clearSoundFrame(kinds)
         };
     }
     function clearResult(R, C) {
@@ -826,19 +832,33 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         for (const [dx, ys] of cols) if (hasRun(ys)) ready.add(dx);
         return ready;
     }
-    const NES_FRAME_MS = 1e3 / 60;
-    const MARK_FRAMES = 2;
-    const CLEAR_FRAMES = 14;
-    const CLEAR_SOUND_FRAME = 8;
-    const WILT_FRAMES = 1;
-    const MARK_SEQ = {
-        ready: [ "ready.anim1", "ready.anim2", "ready.anim3" ],
-        fresh: [ "ready.anim1", "ready.anim2", "ready.anim3", "ready.mark", "marker.cleared-anim1", "marker.cleared-anim2", "marker.cleared-anim3" ],
-        marked: [ "ready.mark", "ready.mark", "ready.mark", "ready.mark", "marker.cleared-anim1", "marker.cleared-anim2", "marker.cleared-anim3" ]
+    const MARK_TIMING = {
+        anim: 4,
+        freshHold: 4,
+        markedHold: 16,
+        wilt: 1
     };
-    function markSlot(kind, ms) {
-        const step = Math.floor(Math.floor(ms / NES_FRAME_MS + 1e-9) / MARK_FRAMES);
-        return MARK_SEQ[kind][step] || (kind === "ready" ? "ready.mark" : "marker.cleared-anim3");
+    const NES_FRAME_MS = 1e3 / 60;
+    function markPlan(kind) {
+        const a = MARK_TIMING.anim;
+        const grow = [ [ "ready.anim1", a ], [ "ready.anim2", a ], [ "ready.anim3", a ] ];
+        const clear = [ [ "marker.cleared-anim1", a ], [ "marker.cleared-anim2", a ], [ "marker.cleared-anim3", a ] ];
+        if (kind === "ready") return [ ...grow, [ "ready.mark", Infinity ] ];
+        if (kind === "fresh") return [ ...grow, [ "ready.mark", MARK_TIMING.freshHold ], ...clear ];
+        return [ [ "ready.mark", MARK_TIMING.markedHold ], ...clear ];
+    }
+    const planFrames = kind => markPlan(kind).reduce((n, [, f]) => n + f, 0);
+    const clearFrames = kinds => Math.max(...kinds.map(planFrames));
+    const clearSoundFrame = kinds => clearFrames(kinds) - 3 * MARK_TIMING.anim;
+    function markSlot(kind, frames, total) {
+        let f = Math.floor(frames + 1e-9);
+        if (kind !== "ready" && total) f -= total - planFrames(kind);
+        if (f < 0) return kind === "marked" ? "ready.mark" : null;
+        for (const [slot, n] of markPlan(kind)) {
+            if (f < n) return slot;
+            f -= n;
+        }
+        return "marker.cleared-anim3";
     }
     function turnedSlot(slot) {
         if (slot === "marker.cleared-anim3") return slot;
@@ -846,7 +866,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
     }
     function updateReady(dt) {
         const clearing = new Set(S.clearing ? S.clearing.C : []);
-        const now = [ ...readyColumns() ].filter(dx => !clearing.has(dx));
+        const now = OPTS.verticalClears ? [] : [ ...readyColumns() ].filter(dx => !clearing.has(dx));
         if (now.some(dx => !S.readyCols.has(dx))) S.readyT = 0; else S.readyT += dt;
         S.readyCols = new Set(now);
     }
@@ -936,9 +956,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         "field.top-line": "22222222" + dotAt(7, 7, "1").slice(8),
         "spawn.empty": dotAt(7, 7, "1"),
         "spawn.margin": solid("1"),
-        "box.floor": Array.from({
-            length: 64
-        }, (_, i) => (i % 8 + (i >> 3)) % 4 === 0 ? "1" : "0").join(""),
+        "box.floor": "0".repeat(64),
         "block.trash": TEMP_BLOCK,
         "plus.arm": TEMP_BLOCK,
         "plus.center": TEMP_CENTER,
@@ -1151,13 +1169,13 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             tile(slot, cellX(S.cx + dx), cellY(S.cy + out), slot, true, true, true);
         };
         const wilting = new Set(S.wilt ? S.wilt.cols : []);
-        for (const dx of S.readyCols) if (!wilting.has(dx)) colMarks(dx, markSlot("ready", S.readyT));
+        for (const dx of S.readyCols) if (!wilting.has(dx)) colMarks(dx, markSlot("ready", S.readyT / NES_FRAME_MS));
         for (const dx of wilting) colMarks(dx, "marker.wilt");
         if (S.clearing) {
-            const t = S.clearing.t;
-            for (const dx of S.clearing.C) colMarks(dx, markSlot("fresh", t));
+            const f = S.clearing.t / NES_FRAME_MS, total = S.clearing.frames;
+            for (const dx of S.clearing.C) colMarks(dx, markSlot("fresh", f, total));
             for (const dy of S.clearing.R) {
-                const slot = turnedSlot(markSlot(S.clearing.marked.has(dy) ? "marked" : "fresh", t));
+                const slot = turnedSlot(markSlot(S.clearing.marked.has(dy) ? "marked" : "fresh", f, total));
                 tile(slot, cellX(S.cx + out), cellY(S.cy + dy), slot, true);
                 tile(slot, cellX(S.cx - out), cellY(S.cy + dy), slot, true, true);
             }
@@ -1221,14 +1239,36 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             for (const [ch, x, y] of TEMP_textQueue) ctx.fillText(ch, x + 1, y);
         }
     }
+    let SCALE = 0;
+    try {
+        SCALE = Math.max(0, Math.floor(+localStorage.getItem("pinwheel-scale") || 0));
+    } catch (_) {}
+    function scaleFit() {
+        const r = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+        return Math.max(1, Math.floor(Math.min((r.width - 12) * dpr / SW, (r.height - 12) * dpr / SH)));
+    }
     function layout() {
-        const r = stage.getBoundingClientRect();
-        const fit = Math.min((r.width - 12) / SW, (r.height - 12) / SH);
-        const k = fit >= 2 ? Math.floor(fit) : fit;
+        const dpr = window.devicePixelRatio || 1, fit = scaleFit();
+        const n = SCALE ? Math.min(SCALE, fit) : fit;
+        const k = n / dpr;
         board.style.width = SW * k + "px";
         board.style.height = SH * k + "px";
         well.style.width = SW * k + "px";
         well.style.height = SH * k + "px";
+        well.style.transform = "";
+        const b = board.getBoundingClientRect();
+        const ox = b.left * dpr % 1, oy = b.top * dpr % 1;
+        if (ox || oy) well.style.transform = `translate(${-ox / dpr}px, ${-oy / dpr}px)`;
+        for (const el of overlay.querySelectorAll("[data-scale]")) scaleUi(el, fit, n);
+    }
+    function scaleUi(el, fit = scaleFit(), n = (SCALE ? Math.min(SCALE, fit) : fit)) {
+        const range = el.querySelector("input"), out = el.querySelector("output");
+        range.max = fit;
+        range.value = Math.min(SCALE, fit);
+        out.textContent = SCALE ? `${n}×` : `Auto (${n}×)`;
+    }
+    function scaleHtml() {
+        return `<span class="label">Screen scale</span><div class="scale" data-scale><input type="range" min="0" step="1" aria-label="Screen scale (0 = Auto)"><output></output></div>`;
     }
     (function touchArt() {
         const names = {
@@ -1322,13 +1362,22 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             overlay.innerHTML = "";
         } else {
             overlay.hidden = false;
-            if (phase === "title") overlay.innerHTML = `\n      <div class="card">\n        <span class="label">Prototype p4 · Narrow buffer</span>\n        <h1>PIN<em>WHEEL</em></h1>\n        <ul>\n          <li>Move and rotate the + to catch falling pieces.</li>\n          ${OPTS.verticalClears ? "<li>Fill a row or column of the 9&nbsp;×&nbsp;9 box to clear it.</li>" : `<li>Only rows clear: fill a row of the 9&nbsp;×&nbsp;9 box.</li>\n          <li>Build columns tall, then rotate to turn them into rows. A glowing column is ready to clear.</li>`}\n          <li>Blocks that land outside the box turn to grey trash.</li>\n          <li>Don't let a piece reach the bottom.</li>\n        </ul>\n        <div class="btns"><button class="primary" type="button" data-cmd="start">Start</button>\n        <button class="ghost" type="button" data-cmd="export">Export games</button></div>\n        ${togglesHtml()}\n      </div>`;
-            if (phase === "paused") overlay.innerHTML = `\n      <div class="card">\n        <h1>Paused</h1>\n        <div class="btns"><button class="primary" type="button" data-cmd="resume">Resume</button>\n        <button class="ghost" type="button" data-cmd="start">Restart</button></div>\n        ${togglesHtml()}\n      </div>`;
+            if (phase === "title") overlay.innerHTML = `\n      <div class="card">\n        <span class="label">Prototype p4 · Narrow buffer</span>\n        <h1>PIN<em>WHEEL</em></h1>\n        <ul>\n          <li>Move and rotate the + to catch falling pieces.</li>\n          ${OPTS.verticalClears ? "<li>Fill a row or column of the 9&nbsp;×&nbsp;9 box to clear it.</li>" : `<li>Only rows clear: fill a row of the 9&nbsp;×&nbsp;9 box.</li>\n          <li>Build columns tall, then rotate to turn them into rows. A glowing column is ready to clear.</li>`}\n          <li>Blocks that land outside the box turn to grey trash.</li>\n          <li>Don't let a piece reach the bottom.</li>\n        </ul>\n        <div class="btns"><button class="primary" type="button" data-cmd="start">Start</button>\n        <button class="ghost" type="button" data-cmd="export">Export games</button></div>\n        ${scaleHtml()}\n        ${togglesHtml()}\n      </div>`;
+            if (phase === "paused") overlay.innerHTML = `\n      <div class="card">\n        <h1>Paused</h1>\n        <div class="btns"><button class="primary" type="button" data-cmd="resume">Resume</button>\n        <button class="ghost" type="button" data-cmd="start">Restart</button></div>\n        ${scaleHtml()}\n        ${togglesHtml()}\n      </div>`;
             if (phase === "over") overlay.innerHTML = `\n      <div class="card">\n        <h1>Game over</h1>\n        <p>${S.overReason}</p>\n        <div class="stats">\n          <div><span class="label">Score</span><output>${S.score.toLocaleString("en-US")}</output></div>\n          <div><span class="label">Level</span><output>${S.level}</output></div>\n          <div><span class="label">Lines</span><output>${S.lines}</output></div>\n        </div>\n        <p>${S.newBest ? "New high score!" : `High score: ${HighScore.best.toLocaleString("en-US")}`}</p>\n        <div class="btns"><button class="primary" type="button" data-cmd="start">Play again</button>\n        <button class="ghost" type="button" data-cmd="breakdown">Breakdown</button>\n        <button class="ghost" type="button" data-cmd="export">Export games</button></div>\n      </div>`;
             if (phase === "breakdown") overlay.innerHTML = breakdownHtml();
+            for (const el of overlay.querySelectorAll("[data-scale]")) scaleUi(el);
         }
         updateHud();
     }
+    overlay.addEventListener("input", e => {
+        if (!e.target.closest("[data-scale]")) return;
+        SCALE = +e.target.value;
+        try {
+            localStorage.setItem("pinwheel-scale", String(SCALE));
+        } catch (_) {}
+        layout();
+    });
     overlay.addEventListener("click", e => {
         const b = e.target.closest("[data-cmd]");
         if (!b) return;
@@ -1450,6 +1499,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         layout();
         setPhase(S.phase);
         new ResizeObserver(layout).observe(stage);
+        window.addEventListener("resize", layout);
         requestAnimationFrame(t => {
             last = t;
             frame(t);
