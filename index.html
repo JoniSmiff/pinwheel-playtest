@@ -123,6 +123,8 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
 @media (max-height:640px){.score output{font-size:20px}.hud{gap:8px}.app{gap:8px;padding-block:6px}}
 
 .toggles{display:flex;flex-direction:column;gap:6px}
+
+@media (hover:hover) and (pointer:fine){.deck{display:none}.app{max-width:none;padding-block:4px}.hud{position:fixed;top:10px;right:max(16px,env(safe-area-inset-right,0px));z-index:5}}
 .scale{display:flex;align-items:center;gap:12px;border:1px solid var(--edge);border-radius:6px;padding:8px 10px}
 .scale input{flex:1;min-width:0;accent-color:var(--accent)}
 .scale output{font-family:var(--font-display);font-size:12px;letter-spacing:.06em;text-transform:uppercase;min-width:9ch;text-align:right}
@@ -833,10 +835,10 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         return ready;
     }
     const MARK_TIMING = {
-        anim: 4,
-        freshHold: 4,
-        markedHold: 16,
-        wilt: 1
+        anim: 8,
+        freshHold: 8,
+        markedHold: 32,
+        wilt: 4
     };
     const NES_FRAME_MS = 1e3 / 60;
     function markPlan(kind) {
