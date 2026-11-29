@@ -541,11 +541,20 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         S.cy += dy;
         sfx("move");
     }
+    function turnSegment(seg, dir) {
+        if (!seg || !seg.startsWith("I")) return seg;
+        const n = +seg.slice(-1), hori = seg.startsWith("IHori");
+        if (dir > 0) return hori ? "IVert" + n : "IHori" + (5 - n);
+        return hori ? "IVert" + (5 - n) : "IHori" + n;
+    }
     function rotate(dir) {
         const next = new Map;
         for (const [k, v] of S.cluster) {
             const [x, y] = parse(k);
-            next.set(dir > 0 ? key(-y, x) : key(y, -x), v);
+            next.set(dir > 0 ? key(-y, x) : key(y, -x), v.seg ? {
+                ...v,
+                seg: turnSegment(v.seg, dir)
+            } : v);
         }
         if (!clusterFits(S.cx, S.cy, next)) {
             shake(0, 0);
@@ -858,14 +867,16 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         "silhouette.bad": TEMP_OUTLINE,
         "next.ghost": TEMP_DOTTED,
         "ready.mark": TEMP_CORNERS,
-        "box.corner": "33330000" + "30000000".repeat(3) + "00000000".repeat(4)
+        "box.corner": "00000000".repeat(6) + "00000033" + "00000030",
+        "box.edge-top": "00000000".repeat(6) + "33330000" + "00000000",
+        "box.edge-left": "00000030".repeat(4) + "00000000".repeat(4)
     };
     for (const t of "IOTSZJL") {
         TEMP_TILES["block." + t] = TEMP_BLOCK;
         TEMP_TILES["fall." + t] = TEMP_BLOCK;
     }
-    for (const n of [ 1, 2, 3, 4 ]) for (const seg of [ "IHori", "IVert", "O" ]) TEMP_TILES["block." + seg + n] = TEMP_BLOCK;
-    for (const p of [ "top", "bottom", "left", "right", "tl", "tr", "bl", "br" ]) TEMP_TILES["frame." + p] = solid("1");
+    for (const n of [ 1, 2, 3, 4 ]) for (const seg of [ "IHori", "IVert", "O" ]) TEMP_TILES["block." + seg + n] = TEMP_TILES["fall." + seg + n] = TEMP_BLOCK;
+    for (const p of [ "top", "bottom", "left", "right", "tl", "tr", "bl", "br", "join-left", "join-right" ]) TEMP_TILES["frame." + p] = solid("1");
     const NES_HEX = {
         $0F: "#000000",
         $2D: "#787878",
@@ -951,7 +962,8 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         once: true
     });
     const tileOf = slot => ASSETS.tiles[slot] || TEMP_TILES[slot] || null;
-    const palOf = slot => PAL[ASSETS.use[slot] || "bg0"];
+    const OWN = Object.fromEntries(Object.entries(ASSETS.own || {}).map(([slot, cols]) => [ slot, cols.map(rgb) ]));
+    const palOf = slot => OWN[slot] || PAL[ASSETS.use[slot] || "bg0"];
     board.width = SW;
     board.height = SH;
     const fbuf = ctx.createImageData(SW, SH);
@@ -1010,26 +1022,31 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         scr.map.forEach((t, i) => blit(scr.tiles[t], T, i % 32 * T, Math.floor(i / 32) * T, PAL.bg0, false));
         return true;
     }
+    function frameTiles() {
+        const out = [], top = -CFG.bufferRows, L = BUF_LEFT - 1, R = BUF_LEFT + CFG.bufferWidth;
+        for (let y = top - 1; y <= -2; y++) for (let x = -1; x <= CFG.cols; x++) if (x < L || x > R) out.push([ x, y, "spawn.margin" ]);
+        for (let x = 0; x < CFG.cols; x++) {
+            if (x < BUF_LEFT || x >= R) out.push([ x, -1, "frame.top" ]);
+            out.push([ x, CFG.rows, "frame.bottom" ]);
+        }
+        for (let y = 0; y < CFG.rows; y++) out.push([ -1, y, "frame.left" ], [ CFG.cols, y, "frame.right" ]);
+        out.push([ -1, -1, "frame.tl" ], [ CFG.cols, -1, "frame.tr" ], [ -1, CFG.rows, "frame.bl" ], [ CFG.cols, CFG.rows, "frame.br" ]);
+        out.push([ L, -1, "frame.join-left" ], [ R, -1, "frame.join-right" ]);
+        for (let y = top; y <= -2; y++) out.push([ L, y, "frame.left" ], [ R, y, "frame.right" ]);
+        for (let x = BUF_LEFT; x < R; x++) out.push([ x, top - 1, "frame.top" ]);
+        out.push([ L, top - 1, "frame.tl" ], [ R, top - 1, "frame.tr" ]);
+        return out;
+    }
+    const FRAME = frameTiles();
     function drawField() {
         const top = -CFG.bufferRows;
-        if (!drawScreen("screen.play")) {
-            const fw = CFG.cols * T, fh = (CFG.rows + CFG.bufferRows) * T;
-            for (let x = FX; x < FX + fw; x += T) {
-                tile("frame.top", x, FY - T);
-                tile("frame.bottom", x, FY + fh);
-            }
-            for (let y = FY; y < FY + fh; y += T) {
-                tile("frame.left", FX - T, y);
-                tile("frame.right", FX + fw, y);
-            }
-            tile("frame.tl", FX - T, FY - T);
-            tile("frame.tr", FX + fw, FY - T);
-            tile("frame.bl", FX - T, FY + fh);
-            tile("frame.br", FX + fw, FY + fh);
-        }
+        if (!drawScreen("screen.play")) for (const [x, y, slot] of FRAME) tile(slot, cellX(x), cellY(y));
         for (let y = top; y < CFG.rows; y++) for (let x = 0; x < CFG.cols; x++) {
             let slot;
-            if (y < 0) slot = x >= BUF_LEFT && x < BUF_LEFT + CFG.bufferWidth ? "spawn.empty" : "spawn.margin"; else if (Math.abs(x - S.cx) <= BOX_HALF && Math.abs(y - S.cy) <= BOX_HALF) slot = "box.floor"; else slot = y === 0 ? "field.top-line" : "field.empty";
+            if (y < 0) {
+                if (x < BUF_LEFT || x >= BUF_LEFT + CFG.bufferWidth) continue;
+                slot = "spawn.empty";
+            } else if (Math.abs(x - S.cx) <= BOX_HALF && Math.abs(y - S.cy) <= BOX_HALF) slot = "box.floor"; else slot = y === 0 && x >= BUF_LEFT && x < BUF_LEFT + CFG.bufferWidth ? "field.top-line" : "field.empty";
             tile(slot, cellX(x), cellY(y));
         }
         for (const [k, v] of S.cluster) {
@@ -1043,8 +1060,12 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         if (S.next && S.phase !== "over" && S.phase !== "breakdown") {
             for (const [cx, cy] of S.next.cells) tile("next.ghost", cellX(S.next.x + cx), cellY(cy - CFG.bufferRows), "next.ghost", true);
         }
+        const out = BOX_HALF + 1;
         for (const [sx, sy] of [ [ -1, -1 ], [ 1, -1 ], [ -1, 1 ], [ 1, 1 ] ]) {
-            tile("box.corner", cellX(S.cx + sx * BOX_HALF), cellY(S.cy + sy * BOX_HALF), "box.corner", true, sx > 0, sy > 0);
+            const fx = sx > 0, fy = sy > 0;
+            tile("box.corner", cellX(S.cx + sx * out), cellY(S.cy + sy * out), "box.corner", true, fx, fy);
+            tile("box.edge-top", cellX(S.cx + sx * BOX_HALF), cellY(S.cy + sy * out), "box.edge-top", true, fx, fy);
+            tile("box.edge-left", cellX(S.cx + sx * out), cellY(S.cy + sy * BOX_HALF), "box.edge-left", true, fx, fy);
         }
         for (const dx of readyColumns()) {
             for (let dy = -BOX_HALF; dy <= BOX_HALF; dy++) tile("ready.mark", cellX(S.cx + dx), cellY(S.cy + dy), "ready.mark", true);
@@ -1057,7 +1078,11 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             for (const [cx, cy] of p.cells) if (inField(p.x + cx, spot.y + cy)) tile(sil, cellX(p.x + cx), cellY(spot.y + cy), sil, true);
         };
         if (spot && spot.y !== p.y) drawSil();
-        for (const [cx, cy] of p.cells) if (inField(p.x + cx, p.y + cy)) tile("fall." + p.type, cellX(p.x + cx), cellY(p.y + cy), "fall." + p.type, true);
+        const segs = segments(p.type, p.cells);
+        p.cells.forEach(([cx, cy], i) => {
+            const slot = "fall." + (segs[i] || p.type);
+            if (inField(p.x + cx, p.y + cy)) tile(slot, cellX(p.x + cx), cellY(p.y + cy), slot, true);
+        });
         if (spot && spot.y === p.y && spot.danger) drawSil();
     }
     function drawHud() {
@@ -1129,7 +1154,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             if (!d || !el) return;
             const c = document.createElement("canvas");
             c.width = c.height = 16;
-            const cx = c.getContext("2d"), img = cx.createImageData(16, 16), pal = PAL[ASSETS.use[slot] || "spr3"];
+            const cx = c.getContext("2d"), img = cx.createImageData(16, 16), pal = OWN[slot] || PAL[ASSETS.use[slot] || "spr3"];
             for (let i = 0; i < 256; i++) {
                 const v = d.charCodeAt(i) - 48;
                 if (!v) continue;
