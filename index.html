@@ -446,7 +446,8 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             time: 0,
             clearing: null,
             readyCols: new Set,
-            readyT: 0
+            readyT: 0,
+            wilt: null
         };
         S.next = rollPiece();
     }
@@ -579,8 +580,13 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
     }
     function update(dt) {
         updateReady(dt);
+        if (S.wilt && (S.wilt.t += dt) >= WILT_FRAMES * NES_FRAME_MS - .5) S.wilt = null;
         if (S.clearing) {
             S.clearing.t += dt;
+            if (!S.clearing.sound && S.clearing.t >= CLEAR_SOUND_FRAME * NES_FRAME_MS - .5) {
+                S.clearing.sound = true;
+                sfx(clearSound(clearResult(S.clearing.R, S.clearing.C)));
+            }
             if (S.clearing.t >= CLEAR_FRAMES * NES_FRAME_MS - .5) finishClear();
             return;
         }
@@ -687,14 +693,12 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             C: C,
             marked: markedRows,
             t: 0,
-            then: then
+            then: then,
+            sound: false
         };
     }
-    function finishClear() {
-        const {R: R, C: C, then: then} = S.clearing;
-        S.clearing = null;
+    function clearResult(R, C) {
         const n = R.length + C.length;
-        recordClear(R.length, C.length);
         const shiftBy = (v, lines) => {
             if (v === 0) return 0;
             const s = Math.sign(v);
@@ -750,12 +754,8 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             const nk = key(m.nx, m.ny);
             if (next.has(nk)) next.set(key(m.dx, m.dy), m.v); else next.set(nk, m.v);
         }
-        S.clearedBlocks += normal;
-        S.clearedTrash += trash;
-        S.cluster = next;
-        addFx([ ...removed, ...destroyed ], "#ffffff", 380, .9);
         let boxLeft = false, trashLeft = false;
-        for (const [k, v] of S.cluster) {
+        for (const [k, v] of next) {
             const [dx, dy] = parse(k);
             if (dx === 0 && dy === 0) continue;
             if (v.kind === "trash") trashLeft = true; else boxLeft = true;
@@ -770,9 +770,39 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             key: "SCREEN",
             mult: CFG.screenWipeMult
         } : null;
-        if (wipe) S.wipes[wipe.key]++;
         const mult = lineMult(n), base = pointsFor(normal, trash, n);
         const pts = wipe ? Math.round(base * wipe.mult) : base;
+        return {
+            n: n,
+            next: next,
+            removed: removed,
+            destroyed: destroyed,
+            normal: normal,
+            trash: trash,
+            wipe: wipe,
+            mult: mult,
+            pts: pts
+        };
+    }
+    function clearSound(r) {
+        return levelFor(S.score + r.pts) > S.level ? "levelup" : r.wipe ? "wipe" : "clear";
+    }
+    function finishClear() {
+        const {R: R, C: C, then: then} = S.clearing;
+        S.clearing = null;
+        const r = clearResult(R, C), {n: n, normal: normal, trash: trash, wipe: wipe, mult: mult, pts: pts} = r;
+        const wasReady = readyColumns();
+        recordClear(R.length, C.length);
+        S.clearedBlocks += normal;
+        S.clearedTrash += trash;
+        S.cluster = r.next;
+        addFx([ ...r.removed, ...r.destroyed ], "#ffffff", 380, .9);
+        if (wipe) S.wipes[wipe.key]++;
+        const lost = [ ...wasReady ].filter(dx => !readyColumns().has(dx) && !C.includes(dx));
+        if (lost.length) S.wilt = {
+            cols: lost,
+            t: 0
+        };
         const prevLevel = S.level;
         S.lines += n;
         S.score += pts;
@@ -781,7 +811,6 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
         if (wipe) msg += `\n${wipe.key} WIPE  ×${wipe.mult.toFixed(1)}`;
         if (S.level > prevLevel) msg += `\nLevel ${S.level}  ·  ${speedMult(S.level).toFixed(1)}×`;
         toast(msg);
-        sfx(S.level > prevLevel ? "levelup" : wipe ? "wipe" : "clear");
         updateHud();
         if (then) then();
     }
@@ -800,14 +829,20 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
     const NES_FRAME_MS = 1e3 / 60;
     const MARK_FRAMES = 2;
     const CLEAR_FRAMES = 14;
+    const CLEAR_SOUND_FRAME = 8;
+    const WILT_FRAMES = 1;
     const MARK_SEQ = {
         ready: [ "ready.anim1", "ready.anim2", "ready.anim3" ],
-        fresh: [ "ready.anim1", "ready.anim2", "ready.anim3", "ready.mark", "marker.cleared1", "marker.cleared2", "marker.cleared3" ],
-        marked: [ "ready.mark", "ready.mark", "ready.mark", "ready.mark", "marker.cleared1", "marker.cleared2", "marker.cleared3" ]
+        fresh: [ "ready.anim1", "ready.anim2", "ready.anim3", "ready.mark", "marker.cleared-anim1", "marker.cleared-anim2", "marker.cleared-anim3" ],
+        marked: [ "ready.mark", "ready.mark", "ready.mark", "ready.mark", "marker.cleared-anim1", "marker.cleared-anim2", "marker.cleared-anim3" ]
     };
     function markSlot(kind, ms) {
         const step = Math.floor(Math.floor(ms / NES_FRAME_MS + 1e-9) / MARK_FRAMES);
-        return MARK_SEQ[kind][step] || (kind === "ready" ? "ready.mark" : "marker.cleared3");
+        return MARK_SEQ[kind][step] || (kind === "ready" ? "ready.mark" : "marker.cleared-anim3");
+    }
+    function turnedSlot(slot) {
+        if (slot === "marker.cleared-anim3") return slot;
+        return slot.replace(/^(ready\.anim|ready\.mark|marker\.cleared-anim)/, "$1-turned");
     }
     function updateReady(dt) {
         const clearing = new Set(S.clearing ? S.clearing.C : []);
@@ -1012,15 +1047,14 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
     board.height = SH;
     const fbuf = ctx.createImageData(SW, SH);
     const px = fbuf.data;
-    function blit(digits, size, x, y, pal, sprite, flipX = false, flipY = false, turn = false) {
+    function blit(digits, size, x, y, pal, sprite, flipX = false, flipY = false) {
         for (let ty = 0; ty < size; ty++) {
             const sy = y + ty;
             if (sy < 0 || sy >= SH) continue;
             for (let tx = 0; tx < size; tx++) {
                 const sx = x + tx;
                 if (sx < 0 || sx >= SW) continue;
-                const u = flipX ? size - 1 - tx : tx, v = flipY ? size - 1 - ty : ty;
-                const d = digits.charCodeAt(turn ? u * size + v : v * size + u) - 48;
+                const d = digits.charCodeAt((flipY ? size - 1 - ty : ty) * size + (flipX ? size - 1 - tx : tx)) - 48;
                 if (sprite && d === 0) continue;
                 const c = pal[d], i = (sy * SW + sx) * 4;
                 px[i] = c[0];
@@ -1030,9 +1064,9 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             }
         }
     }
-    function tile(slot, x, y, palSlot = slot, sprite = false, flipX = false, flipY = false, turn = false) {
+    function tile(slot, x, y, palSlot = slot, sprite = false, flipX = false, flipY = false) {
         const d = tileOf(slot);
-        if (d) blit(d, T, x, y, palOf(palSlot), sprite, flipX, flipY, turn);
+        if (d) blit(d, T, x, y, palOf(palSlot), sprite, flipX, flipY);
     }
     const FONT_NAMES = {
         ".": "period",
@@ -1116,14 +1150,16 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
             tile(slot, cellX(S.cx + dx), cellY(S.cy - out), slot, true);
             tile(slot, cellX(S.cx + dx), cellY(S.cy + out), slot, true, true, true);
         };
-        for (const dx of S.readyCols) colMarks(dx, markSlot("ready", S.readyT));
+        const wilting = new Set(S.wilt ? S.wilt.cols : []);
+        for (const dx of S.readyCols) if (!wilting.has(dx)) colMarks(dx, markSlot("ready", S.readyT));
+        for (const dx of wilting) colMarks(dx, "marker.wilt");
         if (S.clearing) {
             const t = S.clearing.t;
             for (const dx of S.clearing.C) colMarks(dx, markSlot("fresh", t));
             for (const dy of S.clearing.R) {
-                const slot = markSlot(S.clearing.marked.has(dy) ? "marked" : "fresh", t);
-                tile(slot, cellX(S.cx - out), cellY(S.cy + dy), slot, true, false, false, true);
-                tile(slot, cellX(S.cx + out), cellY(S.cy + dy), slot, true, true, false, true);
+                const slot = turnedSlot(markSlot(S.clearing.marked.has(dy) ? "marked" : "fresh", t));
+                tile(slot, cellX(S.cx + out), cellY(S.cy + dy), slot, true);
+                tile(slot, cellX(S.cx - out), cellY(S.cy + dy), slot, true, true);
             }
         }
         const p = S.piece;
